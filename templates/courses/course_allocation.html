@@ -14,9 +14,17 @@
       <p class="text-muted small mb-0">{{ department.name }} ({{ department.code }})</p>
     {% endif %}
   </div>
-  <a href="{% url 'courses:course_offering_list' %}" class="btn btn-outline-secondary btn-sm">
-    <i class="bi bi-journal-check me-1"></i> All Course Offerings
-  </a>
+  <div class="d-flex gap-2">
+    {% if department %}
+    <a href="{% url 'courses:course_allocation_print' %}{% if is_overseer %}?department={{ department.pk }}{% endif %}"
+       target="_blank" rel="noopener" class="btn btn-primary btn-sm">
+      <i class="bi bi-printer me-1"></i> Print Allocation
+    </a>
+    {% endif %}
+    <a href="{% url 'courses:course_offering_list' %}" class="btn btn-outline-secondary btn-sm">
+      <i class="bi bi-journal-check me-1"></i> All Course Offerings
+    </a>
+  </div>
 </div>
 
 {% if is_overseer %}

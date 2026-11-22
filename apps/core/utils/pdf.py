@@ -37,6 +37,18 @@ def image_file_data_uri(path):
     return f'data:{mime};base64,{encoded}'
 
 
+def avatar_data_uri(user):
+    """A user's profile picture as a data URI for a PDF, or '' if they have
+    none (or the file is missing) - the template then shows a placeholder."""
+    avatar = getattr(user, 'avatar', None)
+    if not avatar:
+        return ''
+    try:
+        return image_file_data_uri(avatar.path)
+    except (ValueError, NotImplementedError):
+        return ''
+
+
 @lru_cache(maxsize=16)
 def static_image_data_uri(static_path):
     """A static image (e.g. 'img/brand/logo1.png') as a base64 data URI, so

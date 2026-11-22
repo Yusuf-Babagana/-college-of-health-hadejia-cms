@@ -183,7 +183,7 @@ class MyStudentProfileView(RoleRequiredMixin, View):
             return self._render(request, student, forms)
 
         messages.success(request, 'Your profile has been saved.')
-        return redirect('students:my_profile')
+        return redirect(f"{reverse('students:my_profile')}?saved=1")
 
 
 class StudentPromoteView(StudentManagementRoleMixin, View):
@@ -292,3 +292,94 @@ class DepartmentStudentListView(RoleRequiredMixin, PaginatedListMixin, ListView)
         context['current_level'] = self.request.GET.get('level', '')
         context['current_status'] = self.request.GET.get('status', '')
         return context
+
+
+def _print_context(student):
+    from django.conf import settings
+
+    from apps.core.utils.pdf import avatar_data_uri, static_image_data_uri
+
+    return {
+        'student': student,
+        'college_name': settings.COLLEGE_NAME,
+        'logo': static_image_data_uri('img/brand/logo1.png'),
+        'photo': avatar_data_uri(student.user),
+    }
+
+
+def _pdf_filename(prefix, student):
+    return f'{prefix}-{student.matric_number}.pdf'.replace('/', '-')
+
+
+def _registrar_name():
+    """Name printed under the ID card's authorized signature."""
+    from apps.accounts.models import User
+
+    registrar = User.objects.filter(role=Role.REGISTRAR, is_active=True).order_by('date_joined').first()
+    return registrar.get_full_name() if registrar else ''
+
+
+def _render_id_card(request, student):
+    from apps.core.utils.pdf import render_to_pdf_response
+
+    context = _print_context(student)
+    context['registrar_name'] = _registrar_name()
+    context['guardian'] = getattr(student, 'guardian', None)
+    return render_to_pdf_response(
+        'students/id_card_pdf.html', context,
+        filename=_pdf_filename('id-card', student), inline=request.GET.get('download') != '1',
+    )
+
+
+def _render_profile(request, student):
+    from apps.core.utils.pdf import render_to_pdf_response
+
+    context = _print_context(student)
+    context['guardian'] = getattr(student, 'guardian', None)
+    return render_to_pdf_response(
+        'students/profile_pdf.html', context,
+        filename=_pdf_filename('profile', student), inline=request.GET.get('download') != '1',
+    )
+
+
+class MyIDCardView(RoleRequiredMixin, View):
+    """The student's own ID card (front and back), generated from their
+    record and ready to print. Needs a profile picture - the card is
+    pointless without one."""
+    allowed_roles = (Role.STUDENT,)
+
+    def get(self, request):
+        student = getattr(request.user, 'student_profile', None)
+        if student is None:
+            messages.error(request, 'No student profile is linked to your account. Contact the Registrar.')
+            return redirect('dashboard:redirect')
+        if not student.user.avatar:
+            messages.error(request, 'Upload your profile picture first - it is printed on your ID card.')
+            return redirect('students:my_profile')
+        return _render_id_card(request, student)
+
+
+class StudentIDCardView(StudentManagementRoleMixin, View):
+    """Registrar / ICT print any student's ID card."""
+
+    def get(self, request, pk):
+        return _render_id_card(request, get_object_or_404(Student.objects.select_related(
+            'user', 'department', 'programme', 'admission_session'), pk=pk))
+
+
+class MyProfilePrintView(RoleRequiredMixin, View):
+    """Printable copy of the student's own profile - offered right after
+    they save it."""
+    allowed_roles = (Role.STUDENT,)
+
+    def get(self, request):
+        student = getattr(request.user, 'student_profile', None)
+        if student is None:
+            return redirect('dashboard:redirect')
+        return _render_profile(request, student)
+
+
+class StudentProfilePrintView(StudentManagementRoleMixin, View):
+    def get(self, request, pk):
+        return _render_profile(request, get_object_or_404(Student.objects.select_related(
+            'user', 'department', 'programme', 'admission_session'), pk=pk))

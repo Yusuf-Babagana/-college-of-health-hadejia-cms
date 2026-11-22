@@ -198,10 +198,12 @@ def get_invoices_for_student(student):
 def get_receipt_payment_for_student(student, payment_id):
     """A successful payment belonging to this student - the only thing a
     receipt is ever issued for. Anyone else's payment, or one that is
-    pending/failed, is simply not found."""
-    return Payment.objects.filter(
-        pk=payment_id, invoice__student=student, status=Payment.Status.SUCCESSFUL,
-    ).select_related(
+    pending/failed, is simply not found. Pass ``student=None`` for the
+    staff view (any student's successful payment)."""
+    payments = Payment.objects.filter(pk=payment_id, status=Payment.Status.SUCCESSFUL)
+    if student is not None:
+        payments = payments.filter(invoice__student=student)
+    return payments.select_related(
         'verified_by', 'invoice', 'invoice__student', 'invoice__student__user',
         'invoice__student__department', 'invoice__student__programme',
         'invoice__fee_structure', 'invoice__fee_structure__fee_type',
@@ -284,10 +286,14 @@ def is_student_cleared(student, session):
     have no unpaid/partially-paid invoice against it. No invoice at all
     for that session counts as cleared too - a student can't be blocked
     for a bill Finance never issued.
+
+    The examination fee is left out: it is paid later in the semester and
+    is checked separately before the Examination Card unlocks
+    (get_exam_card_clearance), so it must not stop course registration.
     """
     return not Invoice.objects.filter(
         student=student, fee_structure__session=session,
-    ).exclude(status=Invoice.Status.PAID).exists()
+    ).exclude(status=Invoice.Status.PAID).exclude(fee_structure__fee_type__is_exam_fee=True).exists()
 
 
 def get_defaulters(*, session=None, sessions=None, department=None):
@@ -369,3 +375,36 @@ def get_financial_summary_by_fee_type(*, session=None, sessions=None):
             'percent_collected': round(collected / expected * 100, 1) if expected else 0,
         })
     return summary
+
+
+def get_exam_card_clearance(student, session):
+    """Whether a student's Examination Card is unlocked for a session.
+
+    The card unlocks only once every examination-fee invoice (fee types
+    flagged ``is_exam_fee``) the student holds for that session is fully
+    paid. Returns ``{'unlocked', 'reason', 'invoices'}``; ``reason`` is
+    what to tell a student whose card is locked. With no examination fee
+    type set up at all there is nothing to pay, so the card is open.
+    """
+    from .models import FeeType
+
+    if not FeeType.objects.filter(is_exam_fee=True).exists():
+        return {'unlocked': True, 'reason': '', 'invoices': []}
+
+    invoices = list(
+        Invoice.objects.filter(
+            student=student, fee_structure__session=session, fee_structure__fee_type__is_exam_fee=True,
+        ).select_related('fee_structure', 'fee_structure__fee_type')
+    )
+    if not invoices:
+        return {
+            'unlocked': False, 'invoices': [],
+            'reason': 'No examination fee has been billed to you for this session yet. Please see the Bursar.',
+        }
+    unpaid = [invoice for invoice in invoices if invoice.status != Invoice.Status.PAID]
+    if unpaid:
+        return {
+            'unlocked': False, 'invoices': unpaid,
+            'reason': 'Your examination card is locked until your examination fee is fully paid.',
+        }
+    return {'unlocked': True, 'reason': '', 'invoices': invoices}

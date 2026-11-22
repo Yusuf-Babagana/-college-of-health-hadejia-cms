@@ -14,6 +14,7 @@ urlpatterns = [
     path('bursar/', views.BursarDashboardView.as_view(), name='bursar'),
     path('exam-officer/', views.ExamOfficerDashboardView.as_view(), name='exam_officer'),
     path('practical-coordinator/', views.PracticalCoordinatorDashboardView.as_view(), name='practical_coordinator'),
+    path('academic-affairs/', views.AcademicAffairsDashboardView.as_view(), name='academic_affairs'),
     path('ict-admin/', views.ICTAdminDashboardView.as_view(), name='ict_admin'),
     path('super-admin/', views.SuperAdminDashboardView.as_view(), name='super_admin'),
 ]

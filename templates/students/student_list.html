@@ -99,6 +99,12 @@
                 <button type="submit" class="btn btn-sm btn-outline-success"><i class="bi bi-arrow-up-circle"></i> Promote</button>
               </form>
               {% endif %}
+              <a href="{% url 'students:student_id_card' student.pk %}" target="_blank" rel="noopener" class="btn btn-sm btn-outline-secondary" title="Print ID card">
+                <i class="bi bi-person-vcard"></i> ID
+              </a>
+              <a href="{% url 'students:student_profile_print' student.pk %}" target="_blank" rel="noopener" class="btn btn-sm btn-outline-secondary" title="Print profile">
+                <i class="bi bi-printer"></i>
+              </a>
               <a href="{% url 'students:student_status_update' student.pk %}" class="btn btn-sm btn-outline-warning">
                 <i class="bi bi-arrow-repeat"></i> Status
               </a>

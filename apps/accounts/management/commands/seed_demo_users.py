@@ -10,6 +10,7 @@ DEMO_USERS = [
     ('registrar1', Role.REGISTRAR, 'Ibrahim', 'Musa'),
     ('bursar1', Role.BURSAR, 'Halima', 'Garba'),
     ('examofficer1', Role.EXAM_OFFICER, 'Sadiq', 'Umar'),
+    ('academicaffairs1', Role.ACADEMIC_AFFAIRS, 'Maryam', 'Abdullahi'),
     ('ictadmin1', Role.ICT_ADMIN, 'Zainab', 'Kabir'),
     ('superadmin1', Role.SUPER_ADMIN, 'Aisha', 'Bello'),
 ]

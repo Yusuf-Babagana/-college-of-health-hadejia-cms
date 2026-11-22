@@ -95,6 +95,8 @@
   </div>
 {% endif %}
 
+{% include 'partials/_countdown.html' %}
+
 <div class="row g-3 mb-4">
   {% include 'partials/_stat_card.html' with icon='bi-calendar3' label='Current Session' value=current_session.name|default:'None' %}
   {% include 'partials/_stat_card.html' with icon='bi-journal-check' label='Registered Courses' value=registered_course_count|default:0 %}
@@ -117,6 +119,10 @@
         <a href="{% url 'courses:available_courses' %}" class="list-group-item list-group-item-action">Register Courses</a>
         <a href="{% url 'courses:my_registrations' %}" class="list-group-item list-group-item-action">My Schedule</a>
         <a href="{% url 'courses:my_carryover' %}" class="list-group-item list-group-item-action">My Carryover</a>
+        <a href="{% url 'students:id_card' %}" class="list-group-item list-group-item-action" target="_blank">My Student ID Card</a>
+        <a href="{% url 'courses:exam_card' %}" class="list-group-item list-group-item-action" target="_blank">My Examination Card</a>
+        <a href="{% url 'documents:library' %}" class="list-group-item list-group-item-action">Department Documents</a>
+        <a href="{% url 'academics:calendar' %}" class="list-group-item list-group-item-action">Academic Calendar</a>
         <a href="{% url 'finance:my_invoices' %}" class="list-group-item list-group-item-action">View Invoice / Pay Online</a>
         <a href="{% url 'results:my_score_sheet' %}" class="list-group-item list-group-item-action">My Score Sheet (CA1/CA2)</a>
         <a href="{% url 'results:my_results' %}" class="list-group-item list-group-item-action">Semester Results</a>

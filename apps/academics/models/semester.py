@@ -37,6 +37,15 @@ class Semester(BaseModel):
         related_name='semesters',
     )
     name = models.CharField(max_length=10, choices=SemesterName.choices)
+    start_date = models.DateField(
+        null=True, blank=True, help_text='First day of lectures.',
+    )
+    end_date = models.DateField(
+        null=True, blank=True, help_text='Last day of the semester.',
+    )
+    exam_start_date = models.DateField(
+        null=True, blank=True, help_text='When examinations begin (shown on the calendar countdown).',
+    )
     registration_start = models.DateTimeField(
         null=True, blank=True,
         help_text='When course registration opens for this semester.',
@@ -79,6 +88,8 @@ class Semester(BaseModel):
             raise ValidationError({
                 'session': f'{self.session} is not an academic session for {self.programme}.',
             })
+        if self.start_date and self.end_date and self.end_date < self.start_date:
+            raise ValidationError({'end_date': 'The semester cannot end before it starts.'})
         if self.registration_start and self.registration_end and self.registration_end <= self.registration_start:
             raise ValidationError({'registration_end': 'Registration close date must be after the open date.'})
 

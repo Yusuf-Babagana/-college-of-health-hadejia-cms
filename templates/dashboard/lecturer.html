@@ -24,6 +24,8 @@
       No semester is in progress for any level. Your teaching workload will appear here once the Registrar opens one.
     </div>
   {% else %}
+  {% include 'partials/_countdown.html' %}
+
   <div class="row g-3 mb-4">
     {% include 'partials/_stat_card.html' with icon='bi-book-half' label='Assigned Courses' value=total_courses|default:0 %}
     {% include 'partials/_stat_card.html' with icon='bi-people-fill' label='Total Students' value=total_students|default:0 %}
@@ -75,6 +77,8 @@
   <div class="list-group list-group-flush">
     <a href="{% url 'results:lecturer_offerings' %}" class="list-group-item list-group-item-action">Grade Entry (CA / Exam / Total)</a>
     <a href="{% url 'results:lecturer_offerings' %}" class="list-group-item list-group-item-action">Class Lists</a>
+    <a href="{% url 'documents:library' %}" class="list-group-item list-group-item-action">Department Documents (Upload / Download PDFs)</a>
+    <a href="{% url 'academics:calendar' %}" class="list-group-item list-group-item-action">Academic Calendar</a>
     <span class="list-group-item disabled">Attendance <span class="badge bg-secondary float-end">Soon</span></span>
   </div>
 </div>

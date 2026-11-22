@@ -1,0 +1,33 @@
+{% if countdown.next_event or countdown.ending %}
+<div class="card shadow-sm mb-4">
+  <div class="card-header bg-transparent d-flex justify-content-between align-items-center">
+    <span><i class="bi bi-calendar-event me-2 text-brand"></i>Semester Countdown</span>
+    <a href="{% url 'academics:calendar' %}" class="btn btn-sm btn-outline-primary">Full Calendar</a>
+  </div>
+  <div class="card-body">
+    <div class="row g-3">
+      {% if countdown.next_event %}
+      <div class="col-md-5 text-center">
+        <div class="text-muted small">Next: {{ countdown.next_event.label }}</div>
+        <div class="display-5 fw-bold text-brand">{{ countdown.next_event.days_left }}</div>
+        <div class="small">{% if countdown.next_event.days_left == 1 %}day{% else %}days{% endif %} &middot; {{ countdown.next_event.date|date:"j M Y" }}</div>
+      </div>
+      {% endif %}
+      <div class="{% if countdown.next_event %}col-md-7{% else %}col-12{% endif %}">
+        {% for item in countdown.ending %}
+          <div class="d-flex justify-content-between small border-bottom py-1">
+            <span>{{ item.semester }} ends</span>
+            <strong>{% if item.days_left >= 0 %}{{ item.days_left }} day{{ item.days_left|pluralize }} left{% else %}ended{% endif %}</strong>
+          </div>
+        {% endfor %}
+        {% for event in countdown.upcoming %}
+          <div class="d-flex justify-content-between small py-1 text-muted">
+            <span><i class="bi {{ event.icon }} me-1"></i>{{ event.label }}</span>
+            <span>{{ event.date|date:"j M" }} ({{ event.days_left }}d)</span>
+          </div>
+        {% endfor %}
+      </div>
+    </div>
+  </div>
+</div>
+{% endif %}

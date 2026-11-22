@@ -1,0 +1,65 @@
+{% extends 'dashboard_base.html' %}
+{% load crispy_forms_tags %}
+
+{% block title %}Documents · {{ COLLEGE_SHORT_NAME }}{% endblock %}
+{% block breadcrumb_items %}<li class="breadcrumb-item active">Documents</li>{% endblock %}
+
+{% block content %}
+<h4 class="mb-3">Department Documents</h4>
+
+<div class="row g-3">
+  {% if can_upload %}
+  <div class="col-lg-4">
+    <div class="card shadow-sm">
+      <div class="card-header bg-transparent"><i class="bi bi-upload me-2 text-brand"></i>Upload a PDF</div>
+      <div class="card-body">
+        <form method="post" enctype="multipart/form-data">
+          {% csrf_token %}
+          {{ form|crispy }}
+          <button type="submit" class="btn btn-primary w-100"><i class="bi bi-cloud-arrow-up me-1"></i> Upload</button>
+        </form>
+        <div class="small text-muted mt-2">PDF only, up to 10 MB. Shared within your department.</div>
+      </div>
+    </div>
+  </div>
+  {% endif %}
+
+  <div class="{% if can_upload %}col-lg-8{% else %}col-12{% endif %}">
+    <div class="card shadow-sm">
+      <div class="table-responsive">
+        <table class="table table-hover align-middle mb-0">
+          <thead class="table-light">
+            <tr><th>Title</th><th>For</th><th>Uploaded</th><th class="text-end"></th></tr>
+          </thead>
+          <tbody>
+            {% for doc in documents %}
+            <tr>
+              <td>
+                <i class="bi bi-file-earmark-pdf-fill text-danger me-1"></i><strong>{{ doc.title }}</strong>
+                {% if doc.description %}<div class="small text-muted">{{ doc.description }}</div>{% endif %}
+              </td>
+              <td class="small">{{ doc.get_audience_display }}</td>
+              <td class="small text-muted">{{ doc.created_at|date:"j M Y" }}<br>{{ doc.uploaded_by.get_full_name|default:"—" }}</td>
+              <td class="text-end text-nowrap">
+                <a href="{% url 'documents:download' doc.pk %}" class="btn btn-sm btn-outline-primary">
+                  <i class="bi bi-download"></i> Download
+                </a>
+                {% if doc.uploaded_by_id == user.pk or is_hod %}
+                <form method="post" action="{% url 'documents:delete' doc.pk %}" class="d-inline"
+                      onsubmit="return confirm('Remove this document?');">
+                  {% csrf_token %}
+                  <button type="submit" class="btn btn-sm btn-outline-danger"><i class="bi bi-trash"></i></button>
+                </form>
+                {% endif %}
+              </td>
+            </tr>
+            {% empty %}
+            <tr><td colspan="4" class="text-center text-muted py-4">No documents yet.</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}

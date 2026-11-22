@@ -1,9 +1,10 @@
 from django.contrib import messages
+from django.contrib.auth.mixins import LoginRequiredMixin
 from django.core.exceptions import ValidationError
 from django.http import JsonResponse
 from django.shortcuts import get_object_or_404, redirect
 from django.urls import reverse_lazy
-from django.views.generic import CreateView, FormView, ListView, UpdateView, View
+from django.views.generic import CreateView, FormView, ListView, TemplateView, UpdateView, View
 
 from apps.core.constants import Level, Role
 from apps.core.mixins import PaginatedListMixin, RoleRequiredMixin
@@ -17,6 +18,25 @@ from .forms import (
     SemesterForm,
 )
 from .models import AcademicSession, LevelSemesterState, Semester
+
+
+class AcademicCalendarView(LoginRequiredMixin, TemplateView):
+    """The academic calendar with a live countdown - a student sees their
+    own level's semester, staff see every semester currently running."""
+    template_name = 'academics/calendar.html'
+
+    def get_context_data(self, **kwargs):
+        context = super().get_context_data(**kwargs)
+        student = getattr(self.request.user, 'student_profile', None)
+        if student:
+            semester = selectors.get_semester_for_level(student.level, student.programme_id)
+            semesters = [semester] if semester else []
+        else:
+            semesters = list(selectors.get_current_semesters())
+        context['semesters'] = semesters
+        context['events'] = selectors.get_calendar_events(semesters)
+        context['countdown'] = selectors.get_semester_countdown(semesters)
+        return context
 
 
 class AcademicManagementRoleMixin(RoleRequiredMixin):
