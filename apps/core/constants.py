@@ -38,6 +38,7 @@ class Role(models.TextChoices):
     BURSAR = 'bursar', 'Bursar'
     EXAM_OFFICER = 'exam_officer', 'Exam Officer'
     PRACTICAL_COORD = 'practical_coord', 'Practical Coordinator'
+    ACADEMIC_AFFAIRS = 'academic_affairs', 'Academic Affairs'
     ICT_ADMIN = 'ict_admin', 'ICT Administrator'
     SUPER_ADMIN = 'super_admin', 'Super Administrator'
     APPLICANT = 'applicant', 'Applicant'
@@ -51,6 +52,7 @@ STAFF_ROLES = (
     Role.BURSAR,
     Role.EXAM_OFFICER,
     Role.PRACTICAL_COORD,
+    Role.ACADEMIC_AFFAIRS,
     Role.ICT_ADMIN,
     Role.SUPER_ADMIN,
 )
@@ -64,6 +66,7 @@ ROLE_DASHBOARD_URL_NAMES = {
     Role.BURSAR: 'dashboard:bursar',
     Role.EXAM_OFFICER: 'dashboard:exam_officer',
     Role.PRACTICAL_COORD: 'dashboard:practical_coordinator',
+    Role.ACADEMIC_AFFAIRS: 'dashboard:academic_affairs',
     Role.ICT_ADMIN: 'dashboard:ict_admin',
     Role.SUPER_ADMIN: 'dashboard:super_admin',
     Role.APPLICANT: 'admissions:dashboard',
@@ -88,6 +91,9 @@ ROLE_PERMISSIONS = {
         'core.can_compile_results',
         'core.can_publish_results',
         'core.can_generate_transcript',
+    ),
+    Role.ACADEMIC_AFFAIRS: (
+        'core.can_approve_registration',
     ),
     Role.REGISTRAR: (
         'core.can_approve_admission',

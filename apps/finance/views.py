@@ -10,6 +10,7 @@ from django.http import HttpResponse, HttpResponseBadRequest
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse, reverse_lazy
 from django.utils.decorators import method_decorator
+from django.utils.html import format_html
 from django.views.decorators.csrf import csrf_exempt
 from django.views.generic import CreateView, FormView, ListView, UpdateView, View
 
@@ -434,8 +435,13 @@ class RecordOfflinePaymentView(RoleRequiredMixin, FormView):
 
         messages.success(
             self.request,
-            f'Payment of {payment.amount} recorded for {payment.invoice.student.matric_number}. '
-            f'Invoice status: {payment.invoice.get_status_display()}.',
+            format_html(
+                'Payment of {} recorded for {}. Invoice status: {}. '
+                '<a href="{}" target="_blank" rel="noopener" class="alert-link">Print receipt</a>',
+                payment.amount, payment.invoice.student.matric_number,
+                payment.invoice.get_status_display(),
+                reverse('finance:staff_payment_receipt', args=[payment.pk]),
+            ),
         )
         return redirect(self.success_url)
 
@@ -502,46 +508,64 @@ class InitiateOnlinePaymentView(RoleRequiredMixin, View):
         return redirect(authorization_url)
 
 
+def _render_receipt(request, payment):
+    """The printable receipt PDF for one successful payment, whoever asks."""
+    from django.conf import settings
+
+    from apps.core.utils.pdf import render_to_pdf_response, static_image_data_uri
+    from apps.core.utils.formatters import amount_in_words
+
+    totals = selectors.get_receipt_totals(payment)
+    context = {
+        'payment': payment,
+        'invoice': payment.invoice,
+        'student': payment.invoice.student,
+        'fee_structure': payment.invoice.fee_structure,
+        'receipt_number': payment.receipt_number,
+        'logo': static_image_data_uri('img/brand/logo1.png'),
+        'college_name': settings.COLLEGE_NAME,
+        'amount_words': amount_in_words(payment.amount),
+        'paid_to_date': totals['paid_to_date'],
+        'balance': totals['balance'],
+        'is_fully_paid': totals['balance'] <= 0,
+        'received_by': (
+            payment.verified_by.get_full_name() or payment.verified_by.username
+            if payment.verified_by_id else 'Paystack (online payment)'
+        ),
+    }
+    return render_to_pdf_response(
+        'finance/payment_receipt_pdf.html', context,
+        filename=f'{payment.receipt_number}.pdf', inline=request.GET.get('download') != '1',
+    )
+
+
 class PaymentReceiptView(RoleRequiredMixin, View):
     """The student's printable payment receipt (PDF) for one successful
     payment - opens in the browser, ready to print or save. Only the
-    student's own successful payments have a receipt."""
+    student's own successful payments have a receipt (offline bank-teller
+    payments included)."""
     allowed_roles = (Role.STUDENT,)
 
     def get(self, request, pk):
-        from django.conf import settings
-
-        from apps.core.utils.pdf import render_to_pdf_response, static_image_data_uri
-        from apps.core.utils.formatters import amount_in_words
-
         student_profile = getattr(request.user, 'student_profile', None)
         payment = selectors.get_receipt_payment_for_student(student_profile, pk) if student_profile else None
         if payment is None:
             messages.error(request, 'Receipt not found - a receipt is only issued for a successful payment of yours.')
             return redirect('finance:my_invoices')
+        return _render_receipt(request, payment)
 
-        totals = selectors.get_receipt_totals(payment)
-        context = {
-            'payment': payment,
-            'invoice': payment.invoice,
-            'student': payment.invoice.student,
-            'fee_structure': payment.invoice.fee_structure,
-            'receipt_number': payment.receipt_number,
-            'logo': static_image_data_uri('img/brand/logo1.png'),
-            'college_name': settings.COLLEGE_NAME,
-            'amount_words': amount_in_words(payment.amount),
-            'paid_to_date': totals['paid_to_date'],
-            'balance': totals['balance'],
-            'is_fully_paid': totals['balance'] <= 0,
-            'received_by': (
-                payment.verified_by.get_full_name() or payment.verified_by.username
-                if payment.verified_by_id else 'Paystack (online payment)'
-            ),
-        }
-        return render_to_pdf_response(
-            'finance/payment_receipt_pdf.html', context,
-            filename=f'{payment.receipt_number}.pdf', inline=request.GET.get('download') != '1',
-        )
+
+class StaffPaymentReceiptView(FinanceManagementRoleMixin, View):
+    """Bursar / Super Admin print the receipt for any successful payment -
+    in particular an offline (bank-teller) payment they have just recorded,
+    to hand to the student."""
+
+    def get(self, request, pk):
+        payment = selectors.get_receipt_payment_for_student(None, pk)
+        if payment is None:
+            messages.error(request, 'Receipt not found - a receipt is only issued for a successful payment.')
+            return redirect('finance:payment_list')
+        return _render_receipt(request, payment)
 
 
 class PaymentCallbackView(LoginRequiredMixin, View):

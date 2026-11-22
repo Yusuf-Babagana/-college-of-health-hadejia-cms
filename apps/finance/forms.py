@@ -11,7 +11,7 @@ class FeeTypeForm(CrispyFormMixin, forms.ModelForm):
 
     class Meta:
         model = FeeType
-        fields = ('name', 'description')
+        fields = ('name', 'description', 'is_exam_fee')
 
 
 class FeeStructureForm(CrispyFormMixin, forms.ModelForm):

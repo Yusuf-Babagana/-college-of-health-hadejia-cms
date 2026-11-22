@@ -1,3 +1,4 @@
+from django.conf import settings
 from django.contrib import messages
 from django.core.exceptions import ValidationError
 from django.http import Http404
@@ -7,7 +8,7 @@ from django.views.generic import CreateView, ListView, TemplateView, UpdateView,
 
 from apps.core.constants import Role
 from apps.core.mixins import PaginatedListMixin, RoleRequiredMixin
-from apps.core.utils.pdf import image_file_data_uri, render_to_pdf_response, static_image_data_uri
+from apps.core.utils.pdf import avatar_data_uri, render_to_pdf_response, static_image_data_uri
 from apps.departments.selectors import get_active_departments
 
 from . import selectors, services
@@ -100,6 +101,18 @@ class HODCourseOfferingMixin(RoleRequiredMixin):
     def is_overseer(self):
         # Super Admins and Django superusers (the admin account) see every department.
         return self.request.user.is_super_admin
+
+
+class RegistrationOversightMixin(HODCourseOfferingMixin):
+    """Course-registration approval and add/drop. The HOD handles their own
+    department; Academic Affairs (whose whole job this is) and Super Admin
+    span every department.
+    """
+    allowed_roles = (Role.HOD, Role.ACADEMIC_AFFAIRS, Role.SUPER_ADMIN)
+
+    def is_overseer(self):
+        user = self.request.user
+        return user.is_super_admin or user.role == Role.ACADEMIC_AFFAIRS
 
 
 class CourseAllocationView(HODCourseOfferingMixin, TemplateView):
@@ -257,7 +270,7 @@ class CourseOfferingArchiveToggleView(HODCourseOfferingMixin, View):
         return redirect('courses:course_offering_list')
 
 
-class DepartmentRegistrationListView(HODCourseOfferingMixin, PaginatedListMixin, ListView):
+class DepartmentRegistrationListView(RegistrationOversightMixin, PaginatedListMixin, ListView):
     """FR-HOD-06: registration oversight - every student registered for
     a course in the HOD's department, with the option to cancel one.
     """
@@ -292,7 +305,7 @@ class DepartmentRegistrationListView(HODCourseOfferingMixin, PaginatedListMixin,
         return context
 
 
-class HODCancelRegistrationView(HODCourseOfferingMixin, View):
+class HODCancelRegistrationView(RegistrationOversightMixin, View):
     def post(self, request, pk):
         department = self.get_department()
         if department:
@@ -327,7 +340,7 @@ class HODCancelRegistrationView(HODCourseOfferingMixin, View):
         return redirect('courses:department_registrations')
 
 
-class RegistrationApprovalQueueView(HODCourseOfferingMixin, TemplateView):
+class RegistrationApprovalQueueView(RegistrationOversightMixin, TemplateView):
     """FR-HOD-07: one row per student+semester with active registrations
     in the HOD's department - approve the whole registration at once, or
     jump into "Manage" to add/drop courses on the student's behalf.
@@ -353,7 +366,7 @@ class RegistrationApprovalQueueView(HODCourseOfferingMixin, TemplateView):
         return context
 
 
-class HODStudentRegistrationMixin(HODCourseOfferingMixin):
+class HODStudentRegistrationMixin(RegistrationOversightMixin):
     """Shared student/semester lookup for the HOD approve/manage screens,
     scoped to the HOD's own department the same way every other HOD
     oversight screen is - via Student.department, never Programme, since
@@ -577,18 +590,6 @@ class DropCourseView(StudentCourseRoleMixin, View):
 
 
 class RegistrationSlipPDFView(StudentCourseRoleMixin, View):
-    @staticmethod
-    def _profile_photo_uri(student_profile):
-        """The student's profile picture for the form, or '' (the form then
-        shows an "affix photograph" box) if they haven't uploaded one."""
-        avatar = student_profile.user.avatar
-        if not avatar:
-            return ''
-        try:
-            return image_file_data_uri(avatar.path)
-        except (ValueError, NotImplementedError):
-            return ''
-
     def get(self, request):
         student_profile = getattr(request.user, 'student_profile', None)
         if not student_profile:
@@ -617,7 +618,7 @@ class RegistrationSlipPDFView(StudentCourseRoleMixin, View):
                 'total_units': total_units,
                 'college_name': 'College of Health Sciences and Technology, Hadejia',
                 'logo': static_image_data_uri('img/brand/logo1.png'),
-                'photo': self._profile_photo_uri(student_profile),
+                'photo': avatar_data_uri(student_profile.user),
             },
             filename=f'registration-slip-{student_profile.matric_number}.pdf'.replace('/', '-'),
         )
@@ -705,3 +706,95 @@ class RegistrationConflictsView(RoleRequiredMixin, TemplateView):
             context['conflicts'] = selectors.get_cross_programme_registration_conflicts(department=department)
 
         return context
+
+
+class ExamCardView(StudentCourseRoleMixin, View):
+    """The student's Examination Card (PDF): the registration form's
+    layout, with a date and invigilator-signature space against every
+    course. Locked until the registration is approved AND the
+    examination fee is fully paid."""
+
+    def get(self, request):
+        from apps.academics.selectors import get_semester_for_level
+        from apps.finance.selectors import get_exam_card_clearance
+
+        student_profile = getattr(request.user, 'student_profile', None)
+        if not student_profile:
+            messages.error(request, 'No student profile linked to your account.')
+            return redirect('dashboard:redirect')
+
+        semester = get_semester_for_level(student_profile.level, student_profile.programme_id)
+        if not semester:
+            messages.error(request, 'No semester is in progress for your level, so there is no examination card yet.')
+            return redirect('dashboard:redirect')
+        if not selectors.is_registration_approved(student_profile, semester):
+            messages.error(
+                request, 'Your examination card is only available once your course registration has been approved.',
+            )
+            return redirect('courses:my_registrations')
+
+        clearance = get_exam_card_clearance(student_profile, semester.session)
+        if not clearance['unlocked']:
+            messages.error(request, clearance['reason'])
+            return redirect('finance:my_invoices')
+
+        registrations = list(selectors.get_registered_courses(student_profile, semester=semester))
+        return render_to_pdf_response(
+            'courses/exam_card_pdf.html',
+            {
+                'student': student_profile,
+                'semester': semester,
+                'registrations': registrations,
+                'total_units': sum(reg.course_offering.course.credit_units for reg in registrations),
+                'college_name': settings.COLLEGE_NAME,
+                'logo': static_image_data_uri('img/brand/logo1.png'),
+                'photo': avatar_data_uri(student_profile.user),
+            },
+            filename=f'exam-card-{student_profile.matric_number}.pdf'.replace('/', '-'),
+        )
+
+
+class CourseAllocationPrintView(HODCourseOfferingMixin, View):
+    """Printable course-allocation sheet for the department's running
+    semesters: each lecturer with their phone number and the courses
+    (code, title, level, units) allocated to them. Courses with no
+    lecturer yet are listed at the end so gaps are visible."""
+
+    def get(self, request):
+        department = self.get_department()
+        if self.is_overseer():
+            department = get_active_departments().filter(pk=request.GET.get('department')).first()
+        if department is None:
+            messages.error(request, 'Choose a department to print its course allocation.')
+            return redirect('courses:course_allocation')
+
+        current = selectors.get_current_offerings_for_department(department)
+        by_lecturer, unassigned = {}, []
+        for offering in current.values():
+            if offering.lecturer_id:
+                entry = by_lecturer.setdefault(offering.lecturer_id, {'lecturer': offering.lecturer, 'offerings': []})
+                entry['offerings'].append(offering)
+            else:
+                unassigned.append(offering)
+
+        rows = sorted(by_lecturer.values(), key=lambda row: row['lecturer'].user.get_full_name().lower())
+        for row in rows:
+            row['offerings'].sort(key=lambda o: (o.course.level, o.course.code))
+            row['total_units'] = sum(o.course.credit_units for o in row['offerings'])
+        unassigned.sort(key=lambda o: (o.course.level, o.course.code))
+
+        semesters = sorted({o.semester for o in current.values()}, key=str)
+        return render_to_pdf_response(
+            'courses/course_allocation_pdf.html',
+            {
+                'department': department,
+                'rows': rows,
+                'unassigned': unassigned,
+                'semesters': semesters,
+                'total_courses': len(current),
+                'hod': department.hod,
+                'college_name': settings.COLLEGE_NAME,
+                'logo': static_image_data_uri('img/brand/logo1.png'),
+            },
+            filename=f'course-allocation-{department.code}.pdf'.replace('/', '-'),
+        )

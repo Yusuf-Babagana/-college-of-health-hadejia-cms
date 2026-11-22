@@ -78,8 +78,14 @@ class SemesterForm(ProgrammeSessionFieldsMixin, CrispyFormMixin, forms.ModelForm
 
     class Meta:
         model = Semester
-        fields = ('programme', 'session', 'name', 'registration_start', 'registration_end')
+        fields = (
+            'programme', 'session', 'name', 'start_date', 'end_date', 'exam_start_date',
+            'registration_start', 'registration_end',
+        )
         widgets = {
+            'start_date': forms.DateInput(attrs={'type': 'date'}, format='%Y-%m-%d'),
+            'end_date': forms.DateInput(attrs={'type': 'date'}, format='%Y-%m-%d'),
+            'exam_start_date': forms.DateInput(attrs={'type': 'date'}, format='%Y-%m-%d'),
             'registration_start': forms.DateTimeInput(attrs={'type': 'datetime-local'}, format='%Y-%m-%dT%H:%M'),
             'registration_end': forms.DateTimeInput(attrs={'type': 'datetime-local'}, format='%Y-%m-%dT%H:%M'),
         }

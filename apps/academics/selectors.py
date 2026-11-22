@@ -173,3 +173,56 @@ def get_current_session():
     instead (get_semester_for_level).
     """
     return get_current_sessions().first()
+
+
+def get_calendar_events(semesters, *, today=None):
+    """Dated milestones for the given semesters - registration opens and
+    closes, lectures start, exams begin, the semester ends - sorted by
+    date, each tagged with whole ``days_left`` (negative once past) and
+    ``is_past``. Semesters with no dates set contribute nothing, so the
+    calendar fills in as the Registrar enters dates.
+    """
+    from django.utils import timezone
+
+    today = today or timezone.localdate()
+    events = []
+    for semester in semesters:
+        milestones = (
+            ('Registration opens', semester.registration_start, 'bi-pencil-square'),
+            ('Registration closes', semester.registration_end, 'bi-lock'),
+            ('Lectures begin', semester.start_date, 'bi-book'),
+            ('Examinations begin', semester.exam_start_date, 'bi-file-earmark-text'),
+            ('Semester ends', semester.end_date, 'bi-flag'),
+        )
+        for label, moment, icon in milestones:
+            if not moment:
+                continue
+            day = timezone.localtime(moment).date() if hasattr(moment, 'hour') else moment
+            days_left = (day - today).days
+            events.append({
+                'label': label, 'date': day, 'icon': icon, 'semester': semester,
+                'days_left': days_left, 'is_past': days_left < 0,
+            })
+    events.sort(key=lambda event: event['date'])
+    return events
+
+
+def get_semester_countdown(semesters, *, today=None):
+    """What the dashboards' countdown widget shows: the next upcoming
+    milestone, the next few after it, and for each semester the days
+    until it ends."""
+    from django.utils import timezone
+
+    today = today or timezone.localdate()
+    semesters = list(semesters)
+    events = get_calendar_events(semesters, today=today)
+    upcoming = [event for event in events if not event['is_past']]
+    ending = [
+        {'semester': semester, 'days_left': (semester.end_date - today).days}
+        for semester in semesters if semester.end_date
+    ]
+    return {
+        'next_event': upcoming[0] if upcoming else None,
+        'upcoming': upcoming[:4],
+        'ending': ending,
+    }

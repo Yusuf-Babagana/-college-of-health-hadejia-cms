@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <title>Student Profile - {{ student.matric_number }}</title>
+  <style>
+    @page { size: a4 portrait; margin: 1.4cm 1.6cm; }
+    body { font-family: Helvetica, Arial, sans-serif; font-size: 10pt; color: #1f2937; }
+    table { border-collapse: collapse; }
+    td { vertical-align: top; }
+    .brand-name { font-size: 15pt; font-weight: bold; color: #1e3a8a; }
+    .brand-sub { font-size: 9pt; color: #64748b; }
+    .rule { border-top: 3px solid #2563eb; }
+    .titlebar { background-color: #1e3a8a; color: #ffffff; }
+    .titlebar td { padding: 6px 12px; }
+    .title { font-size: 13pt; font-weight: bold; }
+    .box { border: 1px solid #cbd5e1; }
+    .box-head { background-color: #eff6ff; color: #1d4ed8; font-weight: bold; font-size: 8pt; padding: 3px 10px; }
+    .box-body { padding: 4px 10px; }
+    .k { color: #64748b; font-size: 8pt; padding: 2px 0; }
+    .v { font-weight: bold; font-size: 9pt; padding: 2px 0; }
+    .photo-frame { border: 2px solid #1e3a8a; width: 112px; height: 138px; text-align: center; }
+    .photo-empty { color: #94a3b8; font-size: 8pt; padding-top: 52px; }
+    .sig { border-top: 1px solid #334155; padding-top: 3px; font-size: 8.5pt; color: #475569; }
+    .foot { font-size: 8pt; color: #64748b; text-align: center; }
+  </style>
+</head>
+<body>
+  <table width="100%">
+    <tr>
+      <td width="86">{% if logo %}<img src="{{ logo }}" width="76" height="76">{% endif %}</td>
+      <td valign="middle">
+        <div class="brand-name">{{ college_name }}</div>
+        <div class="brand-sub">Jigawa State &nbsp;|&nbsp; Office of the Registrar</div>
+      </td>
+    </tr>
+  </table>
+  <div class="rule" style="margin-top: 6px; margin-bottom: 10px;"></div>
+
+  <table width="100%" class="titlebar">
+    <tr>
+      <td><span class="title">STUDENT PROFILE</span></td>
+      <td style="text-align: right; font-size: 8.5pt;">Printed: <b>{% now "j F Y" %}</b></td>
+    </tr>
+  </table>
+  <div style="font-size: 9pt; line-height: 9pt;">&nbsp;</div>
+
+  <table width="100%">
+    <tr>
+      <td>
+        <table width="100%" class="box">
+          <tr><td class="box-head">ACADEMIC DETAILS</td></tr>
+          <tr><td class="box-body">
+            <table width="100%">
+              <tr><td class="k" width="24%">Name</td><td class="v" width="28%">{{ student.user.get_full_name|upper }}</td>
+                  <td class="k" width="20%">Matric No.</td><td class="v">{{ student.matric_number }}</td></tr>
+              <tr><td class="k">Department</td><td class="v">{{ student.department.name }}</td>
+                  <td class="k">Programme</td><td class="v">{{ student.programme.name|default:"-" }}</td></tr>
+              <tr><td class="k">Level</td><td class="v">{{ student.get_level_display }}</td>
+                  <td class="k">Admitted</td><td class="v">{{ student.admission_session.name }}</td></tr>
+              <tr><td class="k">Status</td><td class="v">{{ student.get_status_display }}</td>
+                  <td class="k">Phone</td><td class="v">{{ student.user.phone_number|default:"-" }}</td></tr>
+              <tr><td class="k">Email</td><td class="v" colspan="3">{{ student.user.email|default:"-" }}</td></tr>
+            </table>
+          </td></tr>
+        </table>
+      </td>
+      <td width="14">&nbsp;</td>
+      <td width="116">
+        <table class="photo-frame" width="112" height="138">
+          <tr><td align="center" valign="middle">
+            {% if photo %}<img src="{{ photo }}" width="108" height="134">{% else %}<div class="photo-empty">No photograph</div>{% endif %}
+          </td></tr>
+        </table>
+      </td>
+    </tr>
+  </table>
+  <div style="font-size: 9pt; line-height: 9pt;">&nbsp;</div>
+
+  <table width="100%" class="box">
+    <tr><td class="box-head">PERSONAL DETAILS</td></tr>
+    <tr><td class="box-body">
+      <table width="100%">
+        <tr><td class="k" width="24%">Date of birth</td><td class="v" width="26%">{% if student.date_of_birth %}{{ student.date_of_birth|date:"j F Y" }}{% else %}-{% endif %}</td>
+            <td class="k" width="22%">Gender</td><td class="v">{{ student.get_gender_display|default:"-" }}</td></tr>
+        <tr><td class="k">Marital status</td><td class="v">{{ student.get_marital_status_display|default:"-" }}</td>
+            <td class="k">Religion</td><td class="v">{{ student.get_religion_display|default:"-" }}</td></tr>
+        <tr><td class="k">Nationality</td><td class="v">{{ student.nationality|default:"-" }}</td>
+            <td class="k">State of origin</td><td class="v">{{ student.state_of_origin|default:"-" }}</td></tr>
+        <tr><td class="k">LGA of origin</td><td class="v">{{ student.lga_of_origin|default:"-" }}</td>
+            <td class="k">Blood group / genotype</td><td class="v">{{ student.blood_group|default:"-" }} / {{ student.genotype|default:"-" }}</td></tr>
+        <tr><td class="k">Home address</td><td class="v" colspan="3">{{ student.home_address|default:"-" }}</td></tr>
+      </table>
+    </td></tr>
+  </table>
+  <div style="font-size: 9pt; line-height: 9pt;">&nbsp;</div>
+
+  <table width="100%" class="box">
+    <tr><td class="box-head">PARENT / GUARDIAN / NEXT OF KIN</td></tr>
+    <tr><td class="box-body">
+      {% if guardian %}
+      <table width="100%">
+        <tr><td class="k" width="24%">Full name</td><td class="v" width="26%">{{ guardian.full_name }}</td>
+            <td class="k" width="22%">Relationship</td><td class="v">{{ guardian.get_relationship_display }}</td></tr>
+        <tr><td class="k">Phone</td><td class="v">{{ guardian.phone_number }}</td>
+            <td class="k">Email</td><td class="v">{{ guardian.email|default:"-" }}</td></tr>
+        <tr><td class="k">Occupation</td><td class="v">{{ guardian.occupation|default:"-" }}</td>
+            <td class="k">Address</td><td class="v">{{ guardian.address }}</td></tr>
+      </table>
+      {% else %}
+        <div class="k">No guardian details have been entered.</div>
+      {% endif %}
+    </td></tr>
+  </table>
+
+  <div style="font-size: 26pt; line-height: 26pt;">&nbsp;</div>
+  <table width="100%">
+    <tr><td width="40%"><div class="sig">Student's Signature / Date</div></td><td>&nbsp;</td></tr>
+  </table>
+  <div style="font-size: 9pt; line-height: 9pt;">&nbsp;</div>
+  <div class="foot">Generated {% now "j F Y, g:i A" %} &nbsp;|&nbsp; This is a system-generated document.</div>
+</body>
+</html>

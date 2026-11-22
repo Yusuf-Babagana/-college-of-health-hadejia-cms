@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <title>Student ID Card - {{ student.matric_number }}</title>
+  <style>
+    /* Front and back each laid out at credit-card size (CR80, 85.6 x 54 mm)
+       on one A4 sheet: print it, cut along the border and laminate/fold. */
+    @page { size: a4 portrait; margin: 1.8cm; }
+    body { font-family: Helvetica, Arial, sans-serif; color: #1f2937; margin: 0; padding: 0; }
+    table { border-collapse: collapse; }
+    td { vertical-align: top; }
+
+    .cap { font-size: 8pt; color: #64748b; padding: 4mm 0 1.5mm 0; }
+    table.cardbox { width: 85.6mm; border: 0.8pt solid #1e3a8a; }
+    .head { background-color: #1e3a8a; color: #ffffff; }
+    .head td { padding: 2.2mm 3mm; vertical-align: middle; }
+    .college { font-size: 6.6pt; font-weight: bold; line-height: 8pt; }
+    .card-type { font-size: 5.6pt; color: #bfdbfe; }
+    .stripe { background-color: #2563eb; height: 0.8mm; font-size: 1pt; line-height: 1pt; }
+
+    .photo { border: 1px solid #1e3a8a; width: 20mm; height: 24.5mm; text-align: center; }
+    .no-photo { font-size: 5pt; color: #94a3b8; padding-top: 9mm; }
+    .k { font-size: 4.8pt; color: #64748b; }
+    .v { font-size: 7pt; font-weight: bold; padding-bottom: 0.9mm; }
+    .name { font-size: 8.4pt; font-weight: bold; color: #1e3a8a; padding-bottom: 1.2mm; }
+
+    .sig-line { border-top: 0.5pt solid #334155; font-size: 4.8pt; color: #475569; padding-top: 0.5mm; text-align: center; }
+    .sig-name { font-size: 5.4pt; font-weight: bold; text-align: center; }
+    .foot { background-color: #1e3a8a; color: #ffffff; font-size: 4.8pt; text-align: center; padding: 1.2mm; }
+
+    .back-title { font-size: 6.4pt; font-weight: bold; color: #1e3a8a; padding-bottom: 1mm; }
+    .terms { font-size: 5.4pt; line-height: 7pt; color: #374151; }
+    .small { font-size: 5pt; color: #475569; line-height: 6.5pt; }
+  </style>
+</head>
+<body>
+
+  <!-- FRONT -->
+  <div class="cap">FRONT</div>
+  <table class="cardbox"><tr><td>
+  <table width="100%" class="head">
+    <tr>
+      <td width="11mm">{% if logo %}<img src="{{ logo }}" width="9mm" height="9mm">{% endif %}</td>
+      <td>
+        <div class="college">{{ college_name|upper }}</div>
+        <div class="card-type">STUDENT IDENTITY CARD</div>
+      </td>
+    </tr>
+  </table>
+  <div class="stripe">&nbsp;</div>
+
+  <table width="100%" style="margin-top: 2mm;">
+    <tr>
+      <td width="26mm" style="padding-left: 3mm;">
+        <table class="photo">
+          <tr><td align="center" valign="middle">
+            {% if photo %}<img src="{{ photo }}" width="19mm" height="23.5mm">{% else %}<div class="no-photo">PHOTO</div>{% endif %}
+          </td></tr>
+        </table>
+      </td>
+      <td style="padding-right: 3mm;">
+        <div class="name">{{ student.user.get_full_name|upper }}</div>
+        <table width="100%">
+          <tr><td class="k">MATRIC NO.</td></tr>
+          <tr><td class="v">{{ student.matric_number }}</td></tr>
+          <tr><td class="k">DEPARTMENT</td></tr>
+          <tr><td class="v">{{ student.department.name }}</td></tr>
+          <tr><td class="k">PROGRAMME / LEVEL</td></tr>
+          <tr><td class="v">{{ student.programme.name|default:"-" }} / {{ student.get_level_display }}</td></tr>
+        </table>
+      </td>
+    </tr>
+  </table>
+
+  <table width="100%" style="margin-top: 0.5mm;">
+    <tr>
+      <td width="45%" style="padding-left: 3mm;">
+        <div class="k">ADMITTED</div>
+        <div class="v" style="padding-bottom: 0;">{{ student.admission_session.name }}</div>
+      </td>
+      <td width="55%" style="padding-right: 3mm;">
+        <div style="height: 4.5mm;">&nbsp;</div>
+        <div class="sig-line">Authorized Signature</div>
+      </td>
+    </tr>
+  </table>
+
+  </td></tr></table>
+
+  <!-- BACK -->
+  <div class="cap" style="padding-top: 8mm;">BACK</div>
+  <table class="cardbox"><tr><td>
+  <table width="100%" class="head">
+    <tr><td><div class="college">{{ college_name|upper }}</div><div class="card-type">IMPORTANT INFORMATION</div></td></tr>
+  </table>
+  <div class="stripe">&nbsp;</div>
+
+  <table width="100%" style="margin-top: 1.8mm;">
+    <tr><td style="padding: 0 3mm;">
+      <div class="back-title">TERMS OF USE</div>
+      <div class="terms">
+        1. This card is the property of the college and is not transferable.<br/>
+        2. It must be carried within the college premises and shown on request, including at examinations.<br/>
+        3. Report a lost card to the Registrar immediately.<br/>
+        4. If found, please return to the College Registrar's Office, {{ college_name }}.
+      </div>
+    </td></tr>
+  </table>
+
+  <table width="100%" style="margin-top: 1.5mm;">
+    <tr>
+      <td width="52%" style="padding-left: 3mm;">
+        <div class="k">IN CASE OF EMERGENCY</div>
+        {% if guardian %}
+          <div class="small"><b>{{ guardian.full_name }}</b> ({{ guardian.get_relationship_display }})<br/>{{ guardian.phone_number }}</div>
+        {% else %}
+          <div class="small">-</div>
+        {% endif %}
+        <div style="margin-top: 1.5mm;"><pdf:barcode value="{{ student.matric_number }}" type="code128" humanreadable="0" barwidth="0.25mm" barheight="6mm" /></div>
+      </td>
+      <td width="48%" style="padding-right: 3mm;">
+        <div style="height: 8mm;">&nbsp;</div>
+        <div class="sig-line">Authorized Signature</div>
+        {% if registrar_name %}<div class="sig-name">{{ registrar_name }}</div>{% endif %}
+        <div class="sig-name" style="font-weight: normal; color: #64748b;">Registrar</div>
+      </td>
+    </tr>
+  </table>
+  </td></tr></table>
+</body>
+</html>

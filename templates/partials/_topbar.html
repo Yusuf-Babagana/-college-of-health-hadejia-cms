@@ -12,16 +12,35 @@
       <div class="dropdown">
         <button class="btn btn-sm theme-toggle-btn position-relative" type="button" data-bs-toggle="dropdown" aria-expanded="false">
           <i class="bi bi-bell-fill"></i>
+          {% if nav_notification_total %}
+          <span class="position-absolute top-0 start-100 translate-middle badge rounded-pill bg-danger">
+            {% if nav_notification_total > 99 %}99+{% else %}{{ nav_notification_total }}{% endif %}
+            <span class="visually-hidden">pending items</span>
+          </span>
+          {% endif %}
         </button>
-        <ul class="dropdown-menu dropdown-menu-end">
-          <li><h6 class="dropdown-header">Notifications</h6></li>
-          <li><span class="dropdown-item-text text-muted small">No new notifications.</span></li>
+        <ul class="dropdown-menu dropdown-menu-end" style="min-width: 300px;">
+          <li><h6 class="dropdown-header">Needs your attention</h6></li>
+          {% for item in nav_notifications %}
+          <li>
+            <a class="dropdown-item d-flex justify-content-between align-items-center gap-3" href="{{ item.url }}">
+              <span><i class="bi {{ item.icon }} me-2"></i>{{ item.label }}</span>
+              <span class="badge rounded-pill bg-danger">{{ item.count }}</span>
+            </a>
+          </li>
+          {% empty %}
+          <li><span class="dropdown-item-text text-muted small">You're all caught up.</span></li>
+          {% endfor %}
         </ul>
       </div>
 
       <div class="dropdown">
         <button class="btn btn-sm d-flex align-items-center gap-2 theme-toggle-btn" type="button" data-bs-toggle="dropdown" aria-expanded="false">
-          <i class="bi bi-person-fill"></i>
+          {% if user.avatar %}
+            <img src="{{ user.avatar.url }}" alt="" class="rounded-circle" style="width: 26px; height: 26px; object-fit: cover;">
+          {% else %}
+            <i class="bi bi-person-fill"></i>
+          {% endif %}
           <span class="d-none d-sm-inline">{{ user.get_full_name|default:user.username }}</span>
         </button>
         <ul class="dropdown-menu dropdown-menu-end">

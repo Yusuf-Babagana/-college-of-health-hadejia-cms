@@ -51,6 +51,7 @@ LOCAL_APPS = [
     'apps.practicals',
     'apps.dashboard',
     'apps.admissions',
+    'apps.documents',
 ]
 
 INSTALLED_APPS = DJANGO_APPS + THIRD_PARTY_APPS + LOCAL_APPS
@@ -81,6 +82,7 @@ TEMPLATES = [
                 'django.contrib.auth.context_processors.auth',
                 'django.contrib.messages.context_processors.messages',
                 'apps.core.context_processors.site_context',
+                'apps.core.context_processors.notifications',
             ],
         },
     },

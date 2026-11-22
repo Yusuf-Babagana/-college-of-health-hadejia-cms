@@ -17,6 +17,8 @@ class Guardian(UUIDModel, TimeStampedModel):
         SISTER = 'sister', 'Sister'
         UNCLE = 'uncle', 'Uncle'
         AUNT = 'aunt', 'Aunt'
+        HUSBAND = 'husband', 'Husband'
+        WIFE = 'wife', 'Wife'
         SPOUSE = 'spouse', 'Spouse'
         GUARDIAN = 'guardian', 'Legal Guardian'
         OTHER = 'other', 'Other'

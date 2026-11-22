@@ -14,6 +14,42 @@
       <i class="bi bi-speedometer2 me-2"></i> Dashboard
     </a>
 
+    <a class="nav-link {% if request.resolver_match.url_name == 'calendar' %}active{% endif %}" href="{% url 'academics:calendar' %}">
+      <i class="bi bi-calendar-event me-2"></i> Academic Calendar
+    </a>
+    {% if user.role == 'student' or user.role == 'lecturer' or user.role == 'hod' %}
+    <a class="nav-link {% if request.resolver_match.app_name == 'documents' %}active{% endif %}" href="{% url 'documents:library' %}">
+      <i class="bi bi-file-earmark-pdf me-2"></i> Documents
+    </a>
+    {% endif %}
+    {% if user.role == 'academic_affairs' or user.role == 'hod' %}
+    <a class="nav-link d-flex justify-content-between {% if request.resolver_match.url_name == 'registration_approvals' %}active{% endif %}" href="{% url 'courses:registration_approvals' %}">
+      <span><i class="bi bi-patch-check me-2"></i> Registration Approvals</span>
+      {% if nav_counts.registrations %}<span class="badge rounded-pill bg-danger align-self-center">{{ nav_counts.registrations }}</span>{% endif %}
+    </a>
+    {% endif %}
+    {% if user.role == 'academic_affairs' %}
+    <a class="nav-link {% if request.resolver_match.url_name == 'department_registrations' %}active{% endif %}" href="{% url 'courses:department_registrations' %}">
+      <i class="bi bi-journal-minus me-2"></i> Add / Drop Courses
+    </a>
+    {% endif %}
+    {% if user.role == 'hod' %}
+    <a class="nav-link d-flex justify-content-between {% if request.resolver_match.url_name == 'grade_review_list' %}active{% endif %}" href="{% url 'results:grade_review_list' %}">
+      <span><i class="bi bi-clipboard-check me-2"></i> Review Grades</span>
+      {% if nav_counts.grade_review %}<span class="badge rounded-pill bg-danger align-self-center">{{ nav_counts.grade_review }}</span>{% endif %}
+    </a>
+    {% endif %}
+    {% if user.role == 'exam_officer' %}
+    <a class="nav-link d-flex justify-content-between" href="{% url 'results:grade_collation_list' %}">
+      <span><i class="bi bi-collection me-2"></i> Grade Collation</span>
+      {% if nav_counts.collation %}<span class="badge rounded-pill bg-danger align-self-center">{{ nav_counts.collation }}</span>{% endif %}
+    </a>
+    <a class="nav-link d-flex justify-content-between" href="{% url 'results:approved_grade_list' %}">
+      <span><i class="bi bi-broadcast me-2"></i> Publish Results</span>
+      {% if nav_counts.publish %}<span class="badge rounded-pill bg-danger align-self-center">{{ nav_counts.publish }}</span>{% endif %}
+    </a>
+    {% endif %}
+
     <div class="nav-section-title">Account</div>
     <a class="nav-link {% if request.resolver_match.url_name == 'profile' or request.resolver_match.url_name == 'my_profile' %}active{% endif %}" href="{% if user.role == 'student' %}{% url 'students:my_profile' %}{% else %}{% url 'accounts:profile' %}{% endif %}">
       <i class="bi bi-person-circle me-2"></i> My Profile
@@ -29,6 +65,13 @@
     </a>
     {% endif %}
   </nav>
+
+  {% if user.avatar %}
+  <div class="px-3 pb-2 d-flex align-items-center gap-2">
+    <img src="{{ user.avatar.url }}" alt="" class="rounded" style="width: 34px; height: 42px; object-fit: cover;">
+    <div class="small text-white text-truncate">{{ user.get_full_name|default:user.username }}</div>
+  </div>
+  {% endif %}
 
   <div class="p-3 border-top" style="border-color: rgba(255,255,255,.08) !important;">
     <form method="post" action="{% url 'accounts:logout' %}">

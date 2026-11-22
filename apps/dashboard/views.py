@@ -43,7 +43,7 @@ class StudentDashboardView(RoleRequiredMixin, TemplateView):
     allowed_roles = (Role.STUDENT,)
 
     def get_context_data(self, **kwargs):
-        from apps.academics.selectors import get_semester_for_level
+        from apps.academics.selectors import get_semester_countdown, get_semester_for_level
         from apps.courses.selectors import get_registered_courses
         from apps.finance.selectors import get_outstanding_balance_for_student, is_student_cleared
         from apps.results.selectors import compute_cgpa
@@ -57,6 +57,7 @@ class StudentDashboardView(RoleRequiredMixin, TemplateView):
         current_session = active_semester.session if active_semester else None
         context['current_session'] = current_session
         context['active_semester'] = active_semester
+        context['countdown'] = get_semester_countdown([active_semester] if active_semester else [])
 
         if student_profile:
             from apps.students.selectors import get_profile_completeness
@@ -83,7 +84,7 @@ class LecturerDashboardView(RoleRequiredMixin, TemplateView):
     def get_context_data(self, **kwargs):
         from django.db.models import Sum
 
-        from apps.academics.selectors import get_current_semesters
+        from apps.academics.selectors import get_current_semesters, get_semester_countdown
         from apps.results.models import Grade
 
         context = super().get_context_data(**kwargs)
@@ -92,6 +93,7 @@ class LecturerDashboardView(RoleRequiredMixin, TemplateView):
 
         current_semesters = get_current_semesters()
         context['current_semesters'] = current_semesters
+        context['countdown'] = get_semester_countdown(current_semesters)
 
         if lecturer_profile:
             offerings = lecturer_profile.course_offerings.filter(
@@ -121,7 +123,11 @@ class HODDashboardView(RoleRequiredMixin, TemplateView):
     def get_context_data(self, **kwargs):
         from django.db.models import Sum
 
-        from apps.academics.selectors import get_current_semesters, get_level_semester_states
+        from apps.academics.selectors import (
+            get_current_semesters,
+            get_level_semester_states,
+            get_semester_countdown,
+        )
         from apps.courses.models import CourseOffering
         from apps.courses.selectors import get_department_course_tree
         from apps.students.selectors import get_student_list
@@ -140,7 +146,8 @@ class HODDashboardView(RoleRequiredMixin, TemplateView):
             course_tree = get_department_course_tree(department)
 
             current_semesters = get_current_semesters()
-            workload = {lecturer.id: {'count': 0, 'units': 0} for lecturer in department_lecturers}
+            context['countdown'] = get_semester_countdown(current_semesters)
+            workload ={lecturer.id: {'count': 0, 'units': 0} for lecturer in department_lecturers}
             current_offerings = CourseOffering.objects.filter(
                 lecturer__department=department, semester__in=current_semesters,
             ).select_related('course')
@@ -281,6 +288,26 @@ class PracticalCoordinatorDashboardView(RoleRequiredMixin, TemplateView):
         context['fee_types'] = get_practical_fee_types()
         context['total_placements'] = placements.count()
         context['incomplete_placements'] = sum(1 for p in placements if not p.is_complete)
+        return context
+
+
+class AcademicAffairsDashboardView(RoleRequiredMixin, TemplateView):
+    """Academic Affairs does one job: approve course registrations and
+    handle add/drop for every department. Nothing else is surfaced here.
+    """
+    template_name = 'dashboard/academic_affairs.html'
+    allowed_roles = (Role.ACADEMIC_AFFAIRS,)
+
+    def get_context_data(self, **kwargs):
+        from apps.courses.selectors import get_registration_approval_queue
+
+        context = super().get_context_data(**kwargs)
+        rows = get_registration_approval_queue(None)
+        pending = [row for row in rows if not row['is_approved']]
+        context['pending_rows'] = pending[:10]
+        context['pending_count'] = len(pending)
+        context['approved_count'] = len(rows) - len(pending)
+        context['total_registrations'] = len(rows)
         return context
 
 

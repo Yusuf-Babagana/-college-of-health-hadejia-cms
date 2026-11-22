@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <title>Course Allocation - {{ department.code }}</title>
+  <style>
+    @page { size: a4 landscape; margin: 1.3cm 1.5cm; }
+    body { font-family: Helvetica, Arial, sans-serif; font-size: 9.5pt; color: #1f2937; }
+    table { border-collapse: collapse; }
+    td { vertical-align: top; }
+    .brand-name { font-size: 14pt; font-weight: bold; color: #1e3a8a; }
+    .brand-sub { font-size: 9pt; color: #64748b; }
+    .rule { border-top: 3px solid #2563eb; }
+    .titlebar { background-color: #1e3a8a; color: #ffffff; }
+    .titlebar td { padding: 5px 10px; }
+    .title { font-size: 12pt; font-weight: bold; }
+    table.alloc { width: 100%; margin-top: 8px; }
+    table.alloc th { background-color: #2563eb; color: #ffffff; font-size: 8pt; text-align: left; padding: 4px 6px; }
+    table.alloc td { border-bottom: 1px solid #e2e8f0; padding: 3px 6px; font-size: 8.5pt; }
+    .who { font-weight: bold; color: #1e3a8a; }
+    .num { text-align: right; }
+    .sub-row td { background-color: #eff6ff; font-weight: bold; font-size: 8pt; color: #1e3a8a; }
+    .warn { color: #b45309; font-weight: bold; }
+    .sig { border-top: 1px solid #334155; padding-top: 3px; font-size: 8.5pt; color: #475569; }
+    .foot { font-size: 8pt; color: #64748b; text-align: center; }
+  </style>
+</head>
+<body>
+  <table width="100%">
+    <tr>
+      <td width="70">{% if logo %}<img src="{{ logo }}" width="60" height="60">{% endif %}</td>
+      <td valign="middle">
+        <div class="brand-name">{{ college_name }}</div>
+        <div class="brand-sub">Department of {{ department.name }} ({{ department.code }})</div>
+      </td>
+    </tr>
+  </table>
+  <div class="rule" style="margin-top: 5px; margin-bottom: 8px;"></div>
+
+  <table width="100%" class="titlebar">
+    <tr>
+      <td><span class="title">COURSE ALLOCATION</span></td>
+      <td style="text-align: right; font-size: 8.5pt;">
+        {% for semester in semesters %}{{ semester }}{% if not forloop.last %}; {% endif %}{% endfor %}
+        &nbsp;|&nbsp; Printed: <b>{% now "j F Y" %}</b>
+      </td>
+    </tr>
+  </table>
+
+  <table class="alloc">
+    <tr>
+      <th width="22%">LECTURER</th>
+      <th width="12%">PHONE NUMBER</th>
+      <th width="9%">COURSE CODE</th>
+      <th>COURSE TITLE</th>
+      <th width="8%">LEVEL</th>
+      <th class="num" width="6%">UNITS</th>
+    </tr>
+    {% for row in rows %}
+      {% for offering in row.offerings %}
+      <tr>
+        {% if forloop.first %}
+        <td class="who">{{ row.lecturer.user.get_full_name }}</td>
+        <td>{{ row.lecturer.user.phone_number|default:"-" }}</td>
+        {% else %}
+        <td>&nbsp;</td><td>&nbsp;</td>
+        {% endif %}
+        <td><b>{{ offering.course.code }}</b></td>
+        <td>{{ offering.course.title }}</td>
+        <td>{{ offering.course.get_level_display }}</td>
+        <td class="num">{{ offering.course.credit_units }}</td>
+      </tr>
+      {% endfor %}
+      <tr class="sub-row"><td colspan="5">Total for {{ row.lecturer.user.get_full_name }}</td><td class="num">{{ row.total_units }}</td></tr>
+    {% empty %}
+      <tr><td colspan="6">No course has been allocated to a lecturer for the running semester(s).</td></tr>
+    {% endfor %}
+
+    {% if unassigned %}
+      <tr class="sub-row"><td colspan="6" class="warn">COURSES NOT YET ALLOCATED TO A LECTURER</td></tr>
+      {% for offering in unassigned %}
+      <tr>
+        <td colspan="2">&nbsp;</td>
+        <td><b>{{ offering.course.code }}</b></td>
+        <td>{{ offering.course.title }}</td>
+        <td>{{ offering.course.get_level_display }}</td>
+        <td class="num">{{ offering.course.credit_units }}</td>
+      </tr>
+      {% endfor %}
+    {% endif %}
+  </table>
+
+  <div style="font-size: 24pt; line-height: 24pt;">&nbsp;</div>
+  <table width="100%">
+    <tr>
+      <td width="35%"><div class="sig">Head of Department{% if hod %}: {{ hod.user.get_full_name }}{% endif %}</div></td>
+      <td width="30%">&nbsp;</td>
+      <td width="35%"><div class="sig">Signature &amp; Date</div></td>
+    </tr>
+  </table>
+  <div style="font-size: 9pt; line-height: 9pt;">&nbsp;</div>
+  <div class="foot">Generated {% now "j F Y, g:i A" %} &nbsp;|&nbsp; {{ total_courses }} course(s) offered this semester.</div>
+</body>
+</html>

@@ -11,6 +11,7 @@ urlpatterns = [
     path('<uuid:pk>/archive-toggle/', views.CourseArchiveToggleView.as_view(), name='course_archive_toggle'),
 
     path('allocate/', views.CourseAllocationView.as_view(), name='course_allocation'),
+    path('allocate/print/', views.CourseAllocationPrintView.as_view(), name='course_allocation_print'),
     path('offerings/', views.CourseOfferingListView.as_view(), name='course_offering_list'),
     path('offerings/create/', views.CourseOfferingCreateView.as_view(), name='course_offering_create'),
     path('offerings/<uuid:pk>/edit/', views.CourseOfferingUpdateView.as_view(), name='course_offering_update'),
@@ -47,5 +48,6 @@ urlpatterns = [
     path('my-registrations/', views.MyCourseRegistrationsView.as_view(), name='my_registrations'),
     path('my-registrations/<uuid:pk>/drop/', views.DropCourseView.as_view(), name='drop_course'),
     path('my-registrations/slip/', views.RegistrationSlipPDFView.as_view(), name='registration_slip'),
+    path('my-registrations/exam-card/', views.ExamCardView.as_view(), name='exam_card'),
     path('my-carryover/', views.MyCarryoverView.as_view(), name='my_carryover'),
 ]

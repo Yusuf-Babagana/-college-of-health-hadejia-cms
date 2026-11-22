@@ -86,6 +86,12 @@
                 </button>
               </form>
             {% endif %}
+            {% if payment.status == 'successful' %}
+              <a href="{% url 'finance:staff_payment_receipt' payment.pk %}" target="_blank" rel="noopener"
+                 class="btn btn-sm btn-outline-success" title="Receipt {{ payment.receipt_number }}">
+                <i class="bi bi-printer"></i> Receipt
+              </a>
+            {% endif %}
           </td>
         </tr>
         {% empty %}
