@@ -52,6 +52,7 @@ LOCAL_APPS = [
     'apps.dashboard',
     'apps.admissions',
     'apps.documents',
+    'apps.attendance',
 ]
 
 INSTALLED_APPS = DJANGO_APPS + THIRD_PARTY_APPS + LOCAL_APPS
@@ -115,6 +116,10 @@ STATICFILES_STORAGE = 'whitenoise.storage.CompressedManifestStaticFilesStorage'
 
 MEDIA_URL = 'media/'
 MEDIA_ROOT = BASE_DIR / 'media'
+
+# E-book files. The web server must NOT serve this folder: the application
+# checks permissions before handing anything out of it.
+PRIVATE_MEDIA_ROOT = Path(env('PRIVATE_MEDIA_ROOT', default=str(BASE_DIR / 'private_media')))
 
 DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
 

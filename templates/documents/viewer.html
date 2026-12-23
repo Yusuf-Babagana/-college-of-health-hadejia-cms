@@ -1,0 +1,29 @@
+{% extends 'dashboard_base.html' %}
+
+{% block title %}{{ document.title }} · {{ COLLEGE_SHORT_NAME }}{% endblock %}
+{% block breadcrumb_items %}
+  <li class="breadcrumb-item"><a href="{% url 'documents:library' %}">E-Books</a></li>
+  <li class="breadcrumb-item active">{{ document.title }}</li>
+{% endblock %}
+
+{% block content %}
+<div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+  <div>
+    <h4 class="mb-0">{{ document.title }}</h4>
+    <div class="small text-muted">{% if document.course %}{{ document.course.code }} · {% endif %}{{ page_numbers|length }} page{{ page_numbers|length|pluralize }}</div>
+  </div>
+  {% if can_download %}
+  <a href="{% url 'documents:download' document.pk %}" class="btn btn-sm btn-outline-primary"><i class="bi bi-download me-1"></i>Download</a>
+  {% endif %}
+</div>
+
+<div class="mx-auto" style="max-width: 900px;">
+  {% for number in page_numbers %}
+  <img src="{% url 'documents:page' document.pk number %}" loading="lazy" alt="Page {{ number }}"
+       class="img-fluid w-100 bg-white shadow-sm border mb-3" style="min-height: 200px;"
+       {% if not can_download %}draggable="false" oncontextmenu="return false;"{% endif %}>
+  {% empty %}
+  <div class="alert alert-warning">This document could not be displayed. The file may be damaged or missing.</div>
+  {% endfor %}
+</div>
+{% endblock %}

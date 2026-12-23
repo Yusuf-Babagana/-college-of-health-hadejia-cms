@@ -17,8 +17,15 @@ urlpatterns = [
     path('my-courses/<uuid:pk>/grades/submit/', views.SubmitGradesView.as_view(), name='submit_grades'),
 
     path('review/', views.GradeReviewListView.as_view(), name='grade_review_list'),
-    path('review/<uuid:pk>/approve/', views.ApproveGradeView.as_view(), name='approve_grade'),
-    path('review/<uuid:pk>/reject/', views.RejectGradeView.as_view(), name='reject_grade'),
+    path('review/sheet/<uuid:pk>/', views.ScoreSheetDetailView.as_view(), name='score_sheet_review'),
+    path(
+        'review/sheet/<uuid:pk>/approve/', views.ReviewScoreSheetView.as_view(approve=True),
+        name='approve_score_sheet',
+    ),
+    path(
+        'review/sheet/<uuid:pk>/reject/', views.ReviewScoreSheetView.as_view(approve=False),
+        name='reject_score_sheet',
+    ),
 
     path('collation/', views.GradeCollationListView.as_view(), name='grade_collation_list'),
     path('collation/<uuid:pk>/unlock/', views.UnlockGradeView.as_view(), name='unlock_grade'),

@@ -1,11 +1,39 @@
 {% extends 'dashboard_base.html' %}
 {% load crispy_forms_tags %}
 
-{% block title %}Documents · {{ COLLEGE_SHORT_NAME }}{% endblock %}
-{% block breadcrumb_items %}<li class="breadcrumb-item active">Documents</li>{% endblock %}
+{% block title %}E-Books · {{ COLLEGE_SHORT_NAME }}{% endblock %}
+{% block breadcrumb_items %}<li class="breadcrumb-item active">E-Books</li>{% endblock %}
 
 {% block content %}
-<h4 class="mb-3">Department Documents</h4>
+<h4 class="mb-3">E-Books</h4>
+
+<div class="card shadow-sm mb-3">
+  <div class="card-header bg-transparent"><i class="bi bi-search me-2 text-brand"></i>Search Center</div>
+  <div class="card-body">
+    <form method="get" class="row g-2">
+      <div class="col-md-4"><input type="search" name="q" value="{{ filters.q }}" class="form-control" placeholder="Title, course, programme, keyword…" aria-label="Search e-books"></div>
+      <div class="col-sm-4 col-md-2">
+        <select name="course" class="form-select" aria-label="Course"><option value="">All courses</option>
+          {% for value, label in course_options %}<option value="{{ value }}" {% if value == filters.course %}selected{% endif %}>{{ label }}</option>{% endfor %}
+        </select>
+      </div>
+      <div class="col-sm-4 col-md-2">
+        <select name="programme" class="form-select" aria-label="Programme"><option value="">All programmes</option>
+          {% for value, label in programme_options %}<option value="{{ value }}" {% if value == filters.programme %}selected{% endif %}>{{ label }}</option>{% endfor %}
+        </select>
+      </div>
+      <div class="col-sm-4 col-md-2">
+        <select name="department" class="form-select" aria-label="Department"><option value="">All departments</option>
+          {% for value, label in department_options %}<option value="{{ value }}" {% if value == filters.department %}selected{% endif %}>{{ label }}</option>{% endfor %}
+        </select>
+      </div>
+      <div class="col-md-2 d-flex gap-2">
+        <button type="submit" class="btn btn-outline-primary flex-grow-1">Search</button>
+        {% if is_filtered %}<a href="{% url 'documents:library' %}" class="btn btn-link px-1">Clear</a>{% endif %}
+      </div>
+    </form>
+  </div>
+</div>
 
 <div class="row g-3">
   {% if can_upload %}
@@ -18,7 +46,7 @@
           {{ form|crispy }}
           <button type="submit" class="btn btn-primary w-100"><i class="bi bi-cloud-arrow-up me-1"></i> Upload</button>
         </form>
-        <div class="small text-muted mt-2">PDF only, up to 10 MB. Shared within your department.</div>
+        <div class="small text-muted mt-2">PDF only, up to 10 MB. Only the system administrator can remove an e-book.</div>
       </div>
     </div>
   </div>
@@ -26,40 +54,41 @@
 
   <div class="{% if can_upload %}col-lg-8{% else %}col-12{% endif %}">
     <div class="card shadow-sm">
-      <div class="table-responsive">
-        <table class="table table-hover align-middle mb-0">
-          <thead class="table-light">
-            <tr><th>Title</th><th>For</th><th>Uploaded</th><th class="text-end"></th></tr>
-          </thead>
-          <tbody>
-            {% for doc in documents %}
-            <tr>
-              <td>
-                <i class="bi bi-file-earmark-pdf-fill text-danger me-1"></i><strong>{{ doc.title }}</strong>
-                {% if doc.description %}<div class="small text-muted">{{ doc.description }}</div>{% endif %}
-              </td>
-              <td class="small">{{ doc.get_audience_display }}</td>
-              <td class="small text-muted">{{ doc.created_at|date:"j M Y" }}<br>{{ doc.uploaded_by.get_full_name|default:"—" }}</td>
-              <td class="text-end text-nowrap">
-                <a href="{% url 'documents:download' doc.pk %}" class="btn btn-sm btn-outline-primary">
-                  <i class="bi bi-download"></i> Download
-                </a>
-                {% if doc.uploaded_by_id == user.pk or is_hod %}
+      <div class="list-group list-group-flush">
+        {% for doc in documents %}
+        <div class="list-group-item">
+          <div class="d-flex gap-2">
+            <i class="bi bi-file-earmark-pdf-fill text-danger fs-4"></i>
+            <div class="flex-grow-1">
+              <strong>{{ doc.title }}</strong>
+              {% if doc.course %}<span class="badge badge-teal ms-1">{{ doc.course.code }}</span>{% endif %}
+              {% if doc.description %}<div class="small text-muted">{{ doc.description }}</div>{% endif %}
+              <div class="small text-muted">
+                {% if doc.course %}{{ doc.course.title }} · {% endif %}{{ doc.department.name }} ·
+                {{ doc.file_type }} · Uploaded {{ doc.created_at|date:"j M Y" }} by {{ doc.uploaded_by.get_full_name|default:"—" }}
+              </div>
+              <div class="mt-2 d-flex gap-2 flex-wrap">
+                <a href="{% url 'documents:view' doc.pk %}" class="btn btn-sm btn-primary"><i class="bi bi-eye me-1"></i>Open / View Document</a>
+                {% if can_download %}
+                <a href="{% url 'documents:download' doc.pk %}" class="btn btn-sm btn-outline-primary"><i class="bi bi-download me-1"></i>Download</a>
+                {% endif %}
+                {% if can_delete %}
                 <form method="post" action="{% url 'documents:delete' doc.pk %}" class="d-inline"
-                      onsubmit="return confirm('Remove this document?');">
+                      onsubmit="return confirm('Permanently delete this e-book and its file?');">
                   {% csrf_token %}
-                  <button type="submit" class="btn btn-sm btn-outline-danger"><i class="bi bi-trash"></i></button>
+                  <button type="submit" class="btn btn-sm btn-outline-danger"><i class="bi bi-trash me-1"></i>Delete</button>
                 </form>
                 {% endif %}
-              </td>
-            </tr>
-            {% empty %}
-            <tr><td colspan="4" class="text-center text-muted py-4">No documents yet.</td></tr>
-            {% endfor %}
-          </tbody>
-        </table>
+              </div>
+            </div>
+          </div>
+        </div>
+        {% empty %}
+        <div class="list-group-item text-center text-muted py-4">{% if is_filtered %}No e-books match your search.{% else %}No e-books yet.{% endif %}</div>
+        {% endfor %}
       </div>
     </div>
+    {% include 'partials/_pagination.html' %}
   </div>
 </div>
 {% endblock %}

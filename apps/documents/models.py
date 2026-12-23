@@ -5,6 +5,8 @@ from django.db import models
 from apps.core.models import TimeStampedModel, UUIDModel
 from apps.core.utils.validators import validate_pdf_file
 
+from .storage import document_storage
+
 
 def document_upload_path(instance, filename):
     return f'documents/{instance.department_id}/{filename}'
@@ -24,15 +26,22 @@ class Document(UUIDModel, TimeStampedModel):
     )
     title = models.CharField(max_length=150)
     description = models.CharField(max_length=255, blank=True)
-    file = models.FileField(upload_to=document_upload_path, validators=[validate_pdf_file])
+    # Optional: lets students registered for the course open it, whatever
+    # their department (General Studies e-books).
+    course = models.ForeignKey(
+        'courses.Course', null=True, blank=True, on_delete=models.SET_NULL, related_name='documents',
+    )
+    file = models.FileField(
+        upload_to=document_upload_path, validators=[validate_pdf_file], storage=document_storage,
+    )
     audience = models.CharField(max_length=10, choices=Audience.choices, default=Audience.STUDENTS)
     uploaded_by = models.ForeignKey(
         'accounts.User', null=True, on_delete=models.SET_NULL, related_name='uploaded_documents',
     )
 
     class Meta:
-        verbose_name = 'Document'
-        verbose_name_plural = 'Documents'
+        verbose_name = 'E-Book'
+        verbose_name_plural = 'E-Books'
         ordering = ['-created_at']
 
     def __str__(self):
@@ -41,6 +50,10 @@ class Document(UUIDModel, TimeStampedModel):
     @property
     def filename(self):
         return os.path.basename(self.file.name)
+
+    @property
+    def file_type(self):
+        return os.path.splitext(self.file.name)[1].lstrip('.').upper() or 'FILE'
 
     def delete(self, *args, **kwargs):
         stored = self.file

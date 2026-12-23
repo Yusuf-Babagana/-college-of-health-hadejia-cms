@@ -54,9 +54,12 @@ class GradeBandForm(CrispyFormMixin, forms.ModelForm):
 # variable names ("ca"/"exam") are safe to reuse across every row.
 GradeEntryFormSet = modelformset_factory(
     Grade,
-    fields=('ca1_score', 'ca2_score', 'exam_score'),
+    fields=('ca1_score', 'ca2_score', 'lecturer_comment', 'exam_score'),
     extra=0,
     widgets={
+        'lecturer_comment': forms.TextInput(attrs={
+            'class': 'form-control form-control-sm', 'placeholder': 'Optional',
+        }),
         'ca1_score': forms.NumberInput(attrs={
             'class': 'form-control form-control-sm', 'step': '0.5', 'x-model.number': 'ca1',
         }),

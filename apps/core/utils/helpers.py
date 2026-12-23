@@ -48,3 +48,10 @@ def chunked(iterable, size):
     """Yield successive chunks of ``size`` from a sequence."""
     for i in range(0, len(iterable), size):
         yield iterable[i:i + size]
+
+
+def csv_safe(value):
+    """Free text for a CSV cell: a leading =, +, - or @ would be run as a
+    formula by spreadsheet programs, so it is prefixed with a quote."""
+    text = str(value or '')
+    return f"'{text}" if text.startswith(('=', '+', '-', '@', '\t', '\r')) else text

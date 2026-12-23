@@ -33,6 +33,14 @@
 
   <div class="card shadow-sm mb-4">
     <div class="card-header bg-transparent d-flex justify-content-between align-items-center">
+      <span><i class="bi bi-clipboard-check me-2 text-brand"></i>Pending Score Sheet Submissions</span>
+      <a href="{% url 'results:grade_review_list' %}" class="btn btn-sm btn-outline-primary">Review Grades</a>
+    </div>
+    {% include 'results/partials/_pending_sheets.html' with sheets=pending_sheets %}
+  </div>
+
+  <div class="card shadow-sm mb-4">
+    <div class="card-header bg-transparent d-flex justify-content-between align-items-center">
       <span><i class="bi bi-easel2-fill me-2 text-brand"></i>Your Allocated Courses</span>
       <a href="{% url 'results:lecturer_offerings' %}" class="btn btn-sm btn-outline-primary">
         <i class="bi bi-journal-check me-1"></i> Go to My Courses
@@ -162,7 +170,7 @@
     <a href="{% url 'courses:registration_approvals' %}" class="list-group-item list-group-item-action">Registration Approvals</a>
     <a href="{% url 'courses:registration_conflicts' %}" class="list-group-item list-group-item-action">Cross-Programme Registration Conflicts</a>
     <a href="{% url 'results:grade_review_list' %}" class="list-group-item list-group-item-action">Review Grades</a>
-    <a href="{% url 'documents:library' %}" class="list-group-item list-group-item-action">Department Documents (Upload / Download PDFs)</a>
+    <a href="{% url 'documents:library' %}" class="list-group-item list-group-item-action">E-Books (Upload / Read / Download)</a>
     <a href="{% url 'academics:calendar' %}" class="list-group-item list-group-item-action">Academic Calendar</a>
   </div>
 </div>

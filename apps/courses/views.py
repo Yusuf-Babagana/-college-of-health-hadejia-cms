@@ -1,9 +1,10 @@
 from django.conf import settings
 from django.contrib import messages
-from django.core.exceptions import ValidationError
+from django.core.exceptions import ObjectDoesNotExist, PermissionDenied, ValidationError
 from django.http import Http404
 from django.shortcuts import get_object_or_404, redirect
-from django.urls import reverse_lazy
+from django.urls import reverse, reverse_lazy
+from django.utils.http import urlencode
 from django.views.generic import CreateView, ListView, TemplateView, UpdateView, View
 
 from apps.core.constants import Role
@@ -340,7 +341,36 @@ class HODCancelRegistrationView(RegistrationOversightMixin, View):
         return redirect('courses:department_registrations')
 
 
-class RegistrationApprovalQueueView(RegistrationOversightMixin, TemplateView):
+class RegistrationQueueMixin(RegistrationOversightMixin):
+    """The approval queue as currently filtered - shared by the page and by
+    bulk approval, so what gets approved is exactly what could be seen."""
+
+    def get_queue(self, data):
+        department = self.get_department()
+        is_overseer = self.is_overseer()
+        if is_overseer:
+            chosen = data.get('department')
+            department = None
+            if chosen:
+                try:
+                    department = get_active_departments().filter(pk=chosen).first()
+                except (ValueError, ValidationError):
+                    department = None
+        filters = {key: data.get(key, '').strip() for key in selectors.APPROVAL_FILTER_KEYS}
+        if not department and not is_overseer:
+            return filters, [], []
+
+        rows = selectors.get_registration_approval_queue(department)
+        own = self.get_department()
+        for row in rows:
+            # Same rule as approving one at a time (get_student_or_404): an
+            # HOD acts on their own department's students.
+            row['can_act'] = is_overseer or bool(own and row['student'].department_id == own.pk)
+            row['key'] = f"{row['student'].pk}:{row['semester'].pk}"
+        return filters, rows, selectors.filter_approval_rows(rows, filters)
+
+
+class RegistrationApprovalQueueView(RegistrationQueueMixin, TemplateView):
     """FR-HOD-07: one row per student+semester with active registrations
     in the HOD's department - approve the whole registration at once, or
     jump into "Manage" to add/drop courses on the student's behalf.
@@ -348,22 +378,66 @@ class RegistrationApprovalQueueView(RegistrationOversightMixin, TemplateView):
     template_name = 'courses/registration_approval_queue.html'
 
     def get_context_data(self, **kwargs):
-        context = super().get_context_data(**kwargs)
-        department = self.get_department()
-        context['department'] = department
-        context['is_overseer'] = self.is_overseer()
+        from apps.core.constants import SemesterName
 
+        context = super().get_context_data(**kwargs)
+        filters, all_rows, rows = self.get_queue(self.request.GET)
+        context['department'] = self.get_department()
+        context['is_overseer'] = self.is_overseer()
         if self.is_overseer():
             context['departments'] = get_active_departments()
-            department_id = self.request.GET.get('department')
-            context['current_department'] = department_id or ''
-            department = get_active_departments().filter(pk=department_id).first() if department_id else None
+            context['current_department'] = self.request.GET.get('department', '')
 
-        if not department and not self.is_overseer():
-            context['rows'] = []
-        else:
-            context['rows'] = selectors.get_registration_approval_queue(department)
+        # Filter choices come from the queue itself, so every option has rows.
+        def options(pairs):
+            return sorted({(str(value), label) for value, label in pairs if value}, key=lambda o: o[1])
+
+        students = [row['student'] for row in all_rows]
+        context.update({
+            'rows': rows,
+            'filters': filters,
+            'total_count': len(all_rows),
+            'has_selectable': any(row['can_act'] and not row['is_approved'] for row in rows),
+            'programme_options': options((s.programme_id, s.programme.name if s.programme else '') for s in students),
+            'department_options': options((s.department_id, s.department.name) for s in students),
+            'level_options': options((s.level, s.get_level_display()) for s in students),
+            'session_options': options((r['semester'].session_id, r['semester'].session.name) for r in all_rows),
+            'semester_options': SemesterName.choices,
+        })
         return context
+
+
+class BulkApproveRegistrationView(RegistrationQueueMixin, View):
+    """Approve the ticked registrations - only those that are in the queue
+    under the same filters the reviewer was looking at."""
+
+    def post(self, request):
+        selected = set(request.POST.getlist('rows'))
+        filters, _, rows = self.get_queue(request.POST)
+        approved = 0
+        for row in rows:
+            if row['key'] not in selected or row['is_approved'] or not row['can_act']:
+                continue
+            try:
+                services.approve_registration(
+                    student=row['student'], semester=row['semester'], reviewer=request.user,
+                )
+            except ValidationError:
+                continue
+            approved += 1
+
+        if approved:
+            messages.success(request, f'Approved {approved} registration(s).')
+        if len(selected) > approved:
+            messages.warning(request, f'{len(selected) - approved} selected registration(s) were not approved.')
+        if not selected:
+            messages.warning(request, 'No registrations were selected.')
+
+        query = {key: value for key, value in filters.items() if value}
+        if request.POST.get('department'):
+            query['department'] = request.POST['department']
+        url = reverse('courses:registration_approvals')
+        return redirect(f'{url}?{urlencode(query)}' if query else url)
 
 
 class HODStudentRegistrationMixin(RegistrationOversightMixin):
@@ -709,49 +783,115 @@ class RegistrationConflictsView(RoleRequiredMixin, TemplateView):
 
 
 class ExamCardView(StudentCourseRoleMixin, View):
-    """The student's Examination Card (PDF): the registration form's
-    layout, with a date and invigilator-signature space against every
-    course. Locked until the registration is approved AND the
-    examination fee is fully paid."""
+    """Students no longer generate examination cards: the Exam Office issues
+    them. The URL stays so old links get a clear refusal."""
 
     def get(self, request):
-        from apps.academics.selectors import get_semester_for_level
-        from apps.finance.selectors import get_exam_card_clearance
+        raise PermissionDenied('Examination cards are issued by the Examination Office.')
 
-        student_profile = getattr(request.user, 'student_profile', None)
-        if not student_profile:
-            messages.error(request, 'No student profile linked to your account.')
-            return redirect('dashboard:redirect')
 
-        semester = get_semester_for_level(student_profile.level, student_profile.programme_id)
-        if not semester:
-            messages.error(request, 'No semester is in progress for your level, so there is no examination card yet.')
-            return redirect('dashboard:redirect')
-        if not selectors.is_registration_approved(student_profile, semester):
-            messages.error(
-                request, 'Your examination card is only available once your course registration has been approved.',
-            )
-            return redirect('courses:my_registrations')
+# Each card takes a fraction of a second to lay out, so a large class is
+# printed in batches to stay well inside web-server time limits.
+EXAM_CARD_BATCH = 50
 
-        clearance = get_exam_card_clearance(student_profile, semester.session)
-        if not clearance['unlocked']:
-            messages.error(request, clearance['reason'])
-            return redirect('finance:my_invoices')
 
-        registrations = list(selectors.get_registered_courses(student_profile, semester=semester))
+class ExamCardOfficeMixin(RoleRequiredMixin):
+    allowed_roles = (Role.EXAM_OFFICER, Role.SUPER_ADMIN)
+
+    def get_filters(self, data):
+        """(filters, roster) - roster is None until session, semester,
+        programme and level have all been chosen."""
+        from apps.academics.models import AcademicSession
+        from apps.admissions.models import Programme
+
+        filters = {key: data.get(key, '') for key in ('session', 'semester', 'programme', 'level', 'department')}
+        if not all(filters[key] for key in ('session', 'semester', 'programme', 'level')):
+            return filters, None
+        try:
+            session = AcademicSession.objects.get(pk=filters['session'])
+            programme = Programme.objects.get(pk=filters['programme'])
+            department = get_active_departments().get(pk=filters['department']) if filters['department'] else None
+            level = int(filters['level'])
+        except (ValueError, ValidationError, ObjectDoesNotExist):
+            raise Http404('Unknown filter value.')
+        return filters, selectors.get_exam_card_roster(
+            session=session, semester_name=filters['semester'], programme=programme,
+            level=level, department=department,
+        )
+
+    def render_cards(self, rows, filename):
+        cards = [
+            {**row, 'photo': avatar_data_uri(row['student'].user)}
+            for row in rows
+        ]
         return render_to_pdf_response(
             'courses/exam_card_pdf.html',
             {
-                'student': student_profile,
-                'semester': semester,
-                'registrations': registrations,
-                'total_units': sum(reg.course_offering.course.credit_units for reg in registrations),
+                'cards': cards,
                 'college_name': settings.COLLEGE_NAME,
                 'logo': static_image_data_uri('img/brand/logo1.png'),
-                'photo': avatar_data_uri(student_profile.user),
             },
-            filename=f'exam-card-{student_profile.matric_number}.pdf'.replace('/', '-'),
+            filename=filename.replace('/', '-').replace(' ', '-'),
         )
+
+
+class ExamCardBulkView(ExamCardOfficeMixin, TemplateView):
+    template_name = 'courses/exam_card_bulk.html'
+
+    def get_context_data(self, **kwargs):
+        from apps.academics.models import AcademicSession
+        from apps.admissions.models import Programme
+        from apps.core.constants import Level, SemesterName
+
+        context = super().get_context_data(**kwargs)
+        filters, roster = self.get_filters(self.request.GET)
+        context.update({
+            'filters': filters,
+            'sessions': AcademicSession.objects.all(),
+            'semester_choices': SemesterName.choices,
+            'programmes': Programme.objects.filter(is_active=True).order_by('name'),
+            'level_choices': [(str(value), label) for value, label in Level.choices],
+            'departments': get_active_departments(),
+            'roster': roster,
+        })
+        if roster is not None:
+            eligible = sum(1 for row in roster if row['eligible'])
+            context['eligible_count'] = eligible
+            context['batch_size'] = EXAM_CARD_BATCH
+            context['batches'] = [
+                (number, start + 1, min(start + EXAM_CARD_BATCH, eligible))
+                for number, start in enumerate(range(0, eligible, EXAM_CARD_BATCH), start=1)
+            ]
+        return context
+
+
+class ExamCardPrintView(ExamCardOfficeMixin, View):
+    """One PDF, one card per page, for the ticked students - eligibility is
+    worked out again here, so a tampered or stale selection can't issue a
+    card to someone who isn't entitled to it."""
+
+    def post(self, request):
+        filters, roster = self.get_filters(request.POST)
+        selected = set(request.POST.getlist('students'))
+        rows = [r for r in (roster or []) if r['eligible'] and str(r['student'].pk) in selected]
+        raw_batch = request.POST.get('batch', '1')
+        batch = int(raw_batch) if raw_batch.isdigit() and int(raw_batch) > 0 else 1
+        rows = rows[(batch - 1) * EXAM_CARD_BATCH:batch * EXAM_CARD_BATCH]
+        if not rows:
+            messages.warning(request, 'Select at least one eligible student in that batch to print.')
+            return redirect(f"{reverse('courses:exam_cards')}?{urlencode(filters)}")
+        return self.render_cards(
+            rows, f'exam-cards-{rows[0]["student"].programme.short_code}-{filters["level"]}-batch{batch}.pdf',
+        )
+
+
+class ExamCardPreviewView(ExamCardOfficeMixin, View):
+    def get(self, request, pk):
+        _, roster = self.get_filters(request.GET)
+        rows = [r for r in (roster or []) if r['eligible'] and r['student'].pk == pk]
+        if not rows:
+            raise Http404('This student is not eligible for an examination card.')
+        return self.render_cards(rows, f'exam-card-{rows[0]["student"].matric_number}.pdf')
 
 
 class CourseAllocationPrintView(HODCourseOfferingMixin, View):

@@ -1,0 +1,74 @@
+{% extends 'dashboard_base.html' %}
+
+{% block title %}Attendance {{ offering.course.code }} · {{ COLLEGE_SHORT_NAME }}{% endblock %}
+{% block breadcrumb_items %}
+  <li class="breadcrumb-item"><a href="{% url 'attendance:class_list' %}">Attendance</a></li>
+  <li class="breadcrumb-item active">{{ offering.course.code }}</li>
+{% endblock %}
+
+{% block content %}
+<div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-1">
+  <h4 class="mb-0">{{ offering.course.code }} - {{ offering.course.title }}</h4>
+  <a href="{% url 'attendance:report' offering.pk %}" class="btn btn-sm btn-outline-secondary"><i class="bi bi-bar-chart me-1"></i>Report</a>
+</div>
+<p class="text-muted small">{{ offering.semester.session.name }} · {{ offering.semester.get_name_display }}</p>
+
+<div class="card shadow-sm mb-3">
+  <div class="card-body">
+    <form method="get" class="row g-2 align-items-end">
+      <div class="col-6 col-md-3">
+        <label class="form-label small mb-1" for="date">Class date</label>
+        <input type="date" id="date" name="date" class="form-control" value="{{ date|date:'Y-m-d' }}" max="{{ today|date:'Y-m-d' }}" onchange="this.form.submit()">
+      </div>
+      <div class="col-6 col-md-2">
+        <label class="form-label small mb-1" for="period">Class of the day</label>
+        <select id="period" name="period" class="form-select" onchange="this.form.submit()">
+          {% for p in periods %}<option value="{{ p }}" {% if p == period %}selected{% endif %}>{{ p }}</option>{% endfor %}
+        </select>
+      </div>
+    </form>
+  </div>
+</div>
+
+{% if already_marked %}<div class="alert alert-info small">Attendance for this class was already saved. Saving again updates it.</div>{% endif %}
+
+{% if rows %}
+<form method="post">
+  {% csrf_token %}
+  <input type="hidden" name="date" value="{{ date|date:'Y-m-d' }}">
+  <input type="hidden" name="period" value="{{ period }}">
+  <div class="d-flex gap-2 mb-2">
+    <button type="button" class="btn btn-sm btn-outline-success" onclick="document.querySelectorAll('input[value=present]').forEach(r => r.checked = true)">All present</button>
+    <button type="button" class="btn btn-sm btn-outline-danger" onclick="document.querySelectorAll('input[value=absent]').forEach(r => r.checked = true)">All absent</button>
+  </div>
+  <div class="card shadow-sm mb-3">
+    <div class="table-responsive">
+      <table class="table table-sm table-hover align-middle mb-0">
+        <thead class="table-light"><tr><th>#</th><th>Matric Number</th><th>Name</th><th>Status</th></tr></thead>
+        <tbody>
+          {% for row in rows %}
+          <tr>
+            <td>{{ forloop.counter }}</td>
+            <td><span class="badge badge-teal">{{ row.student.matric_number }}</span></td>
+            <td>{{ row.student.user.get_full_name }}</td>
+            <td>
+              <div class="d-flex flex-wrap gap-3">
+                {% for value, label in statuses %}
+                <label class="form-check-label small text-nowrap">
+                  <input type="radio" class="form-check-input me-1" name="status-{{ row.student.pk }}" value="{{ value }}" {% if value == row.status %}checked{% endif %}>{{ label }}
+                </label>
+                {% endfor %}
+              </div>
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+  <button type="submit" class="btn btn-primary"><i class="bi bi-save me-1"></i> Save Attendance</button>
+</form>
+{% else %}
+  <div class="alert alert-info">No students are registered for this course yet.</div>
+{% endif %}
+{% endblock %}

@@ -2,7 +2,7 @@ from django.contrib import admin
 
 from apps.core.admin import SoftDeleteAdminMixin
 
-from .models import Grade, GradeBand
+from .models import Grade, GradeBand, ScoreSheetReview
 
 
 @admin.register(GradeBand)
@@ -24,3 +24,21 @@ class GradeAdmin(SoftDeleteAdminMixin, admin.ModelAdmin):
     autocomplete_fields = ('student', 'course_offering', 'reviewed_by')
     ordering = ('-created_at',)
     readonly_fields = ('id', 'created_at', 'updated_at')
+
+
+@admin.register(ScoreSheetReview)
+class ScoreSheetReviewAdmin(admin.ModelAdmin):
+    """Read-only: the decision history must not be edited after the fact."""
+
+    list_display = ('course_offering', 'decision', 'reviewed_by', 'student_count', 'created_at')
+    list_filter = ('decision',)
+    search_fields = ('course_offering__course__code',)
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False

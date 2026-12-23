@@ -33,6 +33,7 @@
           <th style="width:100px;">CA1 (/20)</th>
           <th style="width:100px;">CA2 (/20)</th>
           <th style="width:100px;">CA Total (/40)</th>
+          <th>Lecturer's Comment</th>
         </tr>
       </thead>
       <tbody>
@@ -45,10 +46,12 @@
             <td>{{ row.grade.ca1_score }}</td>
             <td>{{ row.grade.ca2_score }}</td>
             <td class="fw-semibold">{{ row.grade.ca_score }}</td>
+            <td class="small">{{ row.grade.lecturer_comment|default:'—' }}</td>
           {% else %}
             <td class="text-muted">—</td>
             <td class="text-muted">—</td>
             <td class="text-muted">Not entered yet</td>
+            <td class="text-muted">—</td>
           {% endif %}
         </tr>
         {% endfor %}

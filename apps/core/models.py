@@ -129,3 +129,31 @@ class GlobalPermission(models.Model):
             ('can_generate_matric_numbers', 'Can generate matric numbers'),
             ('can_activate_semester', 'Can activate an academic semester'),
         ]
+
+
+class AuditLog(UUIDModel):
+    """An append-only record of a sensitive action (who did what, when).
+    Deliberately not soft-deletable or editable.
+    """
+
+    class Action(models.TextChoices):
+        PASSWORD_RESET = 'password_reset', 'Student password reset'
+        DOCUMENT_DELETED = 'document_deleted', 'E-book deleted'
+
+    actor = models.ForeignKey(
+        'accounts.User', null=True, on_delete=models.SET_NULL, related_name='+',
+    )
+    action = models.CharField(max_length=40, choices=Action.choices, db_index=True)
+    target_type = models.CharField(max_length=100)
+    target_id = models.CharField(max_length=64)
+    description = models.CharField(max_length=255)
+    ip_address = models.GenericIPAddressField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True, db_index=True)
+
+    class Meta:
+        verbose_name = 'Audit Log Entry'
+        verbose_name_plural = 'Audit Log'
+        ordering = ['-created_at']
+
+    def __str__(self):
+        return f'{self.get_action_display()}: {self.description}'

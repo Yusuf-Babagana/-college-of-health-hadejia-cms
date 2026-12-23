@@ -226,3 +226,50 @@ def get_semester_countdown(semesters, *, today=None):
         'upcoming': upcoming[:4],
         'ending': ending,
     }
+
+
+def get_calendar_activities(session, *, programme=None, department=None, level=None, audience_only=False):
+    """A session's calendar. ``audience_only`` is the student view: what
+    applies to exactly this programme, department and level (including
+    entries left open to everyone). Otherwise the arguments are optional
+    staff filters that also keep the open entries.
+    """
+    from django.db.models import Q
+
+    from .models import CalendarActivity
+
+    qs = CalendarActivity.objects.filter(session=session).select_related('programme', 'department', 'session')
+    for field, value in (('programme', programme), ('department', department), ('level', level)):
+        everyone = Q(**{f'{field}__isnull': True})
+        if value:
+            qs = qs.filter(everyone | Q(**{field: value}))
+        elif audience_only:
+            qs = qs.filter(everyone)
+    return qs.order_by('start_date', 'end_date', 'title')
+
+
+def build_month_grid(activities, *, max_months=24):
+    """The calendar view: every month the activities touch, as weeks of
+    (day or None, has_activity), with that month's activities listed."""
+    import calendar
+    import datetime
+
+    spans = set()
+    for activity in activities:
+        month = activity.start_date.replace(day=1)
+        while month <= activity.end_date and len(spans) < max_months:
+            spans.add(month)
+            month = (month + datetime.timedelta(days=32)).replace(day=1)
+
+    months = []
+    for first in sorted(spans):
+        last = first.replace(day=calendar.monthrange(first.year, first.month)[1])
+        here = [a for a in activities if a.start_date <= last and a.end_date >= first]
+        weeks = []
+        for week in calendar.Calendar().monthdatescalendar(first.year, first.month):
+            weeks.append([
+                (day.day, any(a.start_date <= day <= a.end_date for a in here)) if day.month == first.month else None
+                for day in week
+            ])
+        months.append({'first': first, 'weeks': weeks, 'activities': here})
+    return months

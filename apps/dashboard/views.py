@@ -62,6 +62,9 @@ class StudentDashboardView(RoleRequiredMixin, TemplateView):
         if student_profile:
             from apps.students.selectors import get_profile_completeness
 
+            from apps.documents.selectors import get_general_studies_documents
+
+            context['gns_documents'] = get_general_studies_documents(student_profile)[:5]
             context['profile_completeness'] = get_profile_completeness(student_profile)
             context['outstanding_fees'] = get_outstanding_balance_for_student(student_profile)
             context['registered_course_count'] = get_registered_courses(
@@ -98,7 +101,9 @@ class LecturerDashboardView(RoleRequiredMixin, TemplateView):
         if lecturer_profile:
             offerings = lecturer_profile.course_offerings.filter(
                 semester__in=current_semesters,
-            ).select_related('course', 'semester', 'semester__session').order_by('course__code')
+            ).select_related(
+                'course', 'course__department', 'semester', 'semester__session',
+            ).order_by('course__code')
 
             context['assigned_offerings'] = offerings
             context['total_courses'] = offerings.count()
@@ -195,6 +200,9 @@ class HODDashboardView(RoleRequiredMixin, TemplateView):
                 '-semester__session__name', 'course__code',
             )
 
+            from apps.results.selectors import get_pending_score_sheets
+
+            context['pending_sheets'] = get_pending_score_sheets(department)
             context['department'] = department
             context['course_tree'] = course_tree
             context['level_states'] = get_level_semester_states()

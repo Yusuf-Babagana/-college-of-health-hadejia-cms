@@ -20,6 +20,7 @@ from apps.academics import selectors as academic_selectors
 from apps.academics.models import AcademicSession, LevelSemesterState, Semester
 from apps.admissions.models import Programme
 from apps.core.constants import Level, Role, SemesterName
+from apps.core.models import AuditLog
 from apps.courses import services as course_services
 from apps.courses.models import Course, CourseOffering, RegistrationApproval
 from apps.departments.models import Department
@@ -32,6 +33,7 @@ from apps.students.services import create_student, update_profile_photo
 
 User = get_user_model()
 MEDIA = tempfile.mkdtemp()
+PRIVATE_MEDIA = tempfile.mkdtemp()
 
 
 def pdf_text(response):
@@ -46,13 +48,14 @@ def png_upload():
     return SimpleUploadedFile('me.png', buffer.getvalue(), content_type='image/png')
 
 
-@override_settings(MEDIA_ROOT=MEDIA)
+@override_settings(MEDIA_ROOT=MEDIA, PRIVATE_MEDIA_ROOT=PRIVATE_MEDIA)
 class PortalTestBase(TestCase):
 
     @classmethod
     def tearDownClass(cls):
         super().tearDownClass()
         shutil.rmtree(MEDIA, ignore_errors=True)
+        shutil.rmtree(PRIVATE_MEDIA, ignore_errors=True)
 
     @classmethod
     def setUpTestData(cls):
@@ -177,37 +180,99 @@ class ExamCardTests(PortalTestBase):
             student=self.student, semester=self.semester, status=RegistrationApproval.Status.APPROVED,
         )
 
-    def test_locked_until_registration_is_approved(self):
-        response = self.client_.get(reverse('courses:exam_card'))
-        self.assertRedirects(response, reverse('courses:my_registrations'), fetch_redirect_response=False)
-
-    def test_locked_until_the_exam_fee_is_paid(self):
-        self.approve()
-        response = self.client_.get(reverse('courses:exam_card'))
-        self.assertRedirects(response, reverse('finance:my_invoices'), fetch_redirect_response=False)
-
-    def test_part_payment_keeps_it_locked_and_full_payment_unlocks_it(self):
-        self.approve()
+    def pay(self, amount, reference):
         finance_services.record_offline_payment(
-            invoice=self.invoice, amount=Decimal('4000.00'), reference='T-1', notes='', recorded_by=self.bursar,
+            invoice=self.invoice, amount=Decimal(amount), reference=reference, notes='', recorded_by=self.bursar,
         )
-        self.assertEqual(self.client_.get(reverse('courses:exam_card')).status_code, 302)
 
-        finance_services.record_offline_payment(
-            invoice=self.invoice, amount=Decimal('6000.00'), reference='T-2', notes='', recorded_by=self.bursar,
-        )
-        response = self.client_.get(reverse('courses:exam_card'))
+    def filters(self, **extra):
+        return {
+            'session': str(self.session.pk), 'semester': SemesterName.FIRST,
+            'programme': str(self.programme.pk), 'level': str(Level.LEVEL_100), **extra,
+        }
+
+    def officer(self):
+        user = User.objects.create_user(username='exams', password='x', role=Role.EXAM_OFFICER)
+        return self.login(user)
+
+    def roster(self, client):
+        response = client.get(reverse('courses:exam_cards'), self.filters())
+        return {row['student'].pk: row for row in response.context['roster']}
+
+    def test_students_can_no_longer_print_a_card(self):
+        self.approve()
+        self.pay('10000.00', 'T-1')
+        self.assertEqual(self.client_.get(reverse('courses:exam_card')).status_code, 403)
+        for name in ('courses:exam_cards', 'courses:exam_cards_print'):
+            self.assertEqual(self.client_.get(reverse(name)).status_code, 403)
+        url = reverse('courses:exam_card_preview', args=[self.student.pk])
+        self.assertEqual(self.client_.get(url, self.filters()).status_code, 403)
+
+    def test_eligibility_follows_approval_then_fee(self):
+        officer = self.officer()
+        self.assertEqual(self.roster(officer)[self.student.pk]['reason'], 'Registration not yet approved')
+        self.assertEqual(self.roster(officer)[self.classmate.pk]['reason'], 'No course registration')
+        self.approve()
+        self.assertEqual(self.roster(officer)[self.student.pk]['reason'], 'Examination fee not fully paid')
+        self.pay('4000.00', 'T-1')
+        self.assertFalse(self.roster(officer)[self.student.pk]['eligible'])
+        self.pay('6000.00', 'T-2')
+        self.assertTrue(self.roster(officer)[self.student.pk]['eligible'])
+        self.assertNotIn(self.outsider.pk, self.roster(officer))
+
+    def test_bulk_print_covers_only_selected_eligible_students(self):
+        officer = self.officer()
+        self.approve()
+        self.pay('10000.00', 'T-1')
+        response = officer.post(reverse('courses:exam_cards_print'), self.filters(
+            students=[str(self.student.pk), str(self.classmate.pk), str(self.outsider.pk)],
+        ))
         self.assertEqual(response['Content-Type'], 'application/pdf')
+        self.assertEqual(len(PdfReader(BytesIO(response.content)).pages), 1)
         text = pdf_text(response)
         self.assertIn('EXAMINATION CARD', text)
+        self.assertIn(self.student.matric_number, text)
+        self.assertNotIn(self.classmate.matric_number, text)
         self.assertIn('NUR101', text)
-        self.assertIn("INVIGILATOR", text)
+        self.assertIn('INVIGILATOR', text)
 
-    def test_unflagged_fee_does_not_gate_the_card(self):
+    def test_ineligible_student_cannot_be_forced_into_a_print_run(self):
+        response = self.officer().post(
+            reverse('courses:exam_cards_print'), self.filters(students=[str(self.student.pk)]),
+        )
+        self.assertEqual(response.status_code, 302)
+
+    def test_large_print_runs_are_split_into_batches(self):
+        from unittest import mock
+
+        course_services.register_course(student=self.classmate, course_offering=self.offering)
         self.exam_fee.is_exam_fee = False
         self.exam_fee.save()
-        self.approve()
-        self.assertEqual(self.client_.get(reverse('courses:exam_card'))['Content-Type'], 'application/pdf')
+        for student in (self.student, self.classmate):
+            RegistrationApproval.objects.create(
+                student=student, semester=self.semester, status=RegistrationApproval.Status.APPROVED,
+            )
+        officer = self.officer()
+        students = [str(self.student.pk), str(self.classmate.pk)]
+        with mock.patch('apps.courses.views.EXAM_CARD_BATCH', 1):
+            self.assertContains(officer.get(reverse('courses:exam_cards'), self.filters()), 'name="batch" value="2"')
+            second = officer.post(reverse('courses:exam_cards_print'), self.filters(students=students, batch='2'))
+        text = pdf_text(second)
+        self.assertIn(self.classmate.matric_number, text)
+        self.assertNotIn(self.student.matric_number, text)
+
+    def test_bulk_print_puts_one_student_on_each_page(self):
+        course_services.register_course(student=self.classmate, course_offering=self.offering)
+        self.exam_fee.is_exam_fee = False
+        self.exam_fee.save()
+        for student in (self.student, self.classmate):
+            RegistrationApproval.objects.create(
+                student=student, semester=self.semester, status=RegistrationApproval.Status.APPROVED,
+            )
+        response = self.officer().post(reverse('courses:exam_cards_print'), self.filters(
+            students=[str(self.student.pk), str(self.classmate.pk)],
+        ))
+        self.assertEqual(len(PdfReader(BytesIO(response.content)).pages), 2)
 
 
 class DocumentTests(PortalTestBase):
@@ -243,9 +308,8 @@ class DocumentTests(PortalTestBase):
         self.assertEqual(
             self.login(self.student.user).get(reverse('documents:download', args=[document.pk])).status_code, 404,
         )
-        response = self.login(self.lecturer_user).get(reverse('documents:download', args=[document.pk]))
+        response = self.login(self.lecturer_user).get(reverse('documents:view', args=[document.pk]))
         self.assertEqual(response.status_code, 200)
-        response.close()
 
     def test_only_pdfs_are_accepted(self):
         bad = SimpleUploadedFile('notes.exe', b'MZ', content_type='application/octet-stream')
@@ -256,14 +320,19 @@ class DocumentTests(PortalTestBase):
         self.assertEqual(self.upload(self.student.user).status_code, 404)
         self.assertEqual(Document.objects.count(), 0)
 
-    def test_only_the_uploader_or_hod_can_delete(self):
+    def test_only_the_system_administrator_can_delete(self):
         self.upload(self.lecturer_user)
         document = Document.objects.get()
         url = reverse('documents:delete', args=[document.pk])
-        self.assertEqual(self.login(self.student.user).post(url).status_code, 403)
+        for user in (self.student.user, self.lecturer_user, self.hod_user, self.registrar):
+            self.assertEqual(self.login(user).post(url).status_code, 403, user.username)
         self.assertEqual(Document.objects.count(), 1)
-        self.login(self.hod_user).post(url)
+
+        admin = User.objects.create_user(username='sysadmin', password='x', role=Role.SUPER_ADMIN)
+        self.login(admin).post(url)
         self.assertEqual(Document.objects.count(), 0)
+        entry = AuditLog.objects.get(action=AuditLog.Action.DOCUMENT_DELETED)
+        self.assertEqual((entry.actor, entry.target_id), (admin, str(document.pk)))
 
 
 class CalendarTests(PortalTestBase):

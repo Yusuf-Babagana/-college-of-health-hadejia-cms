@@ -1,5 +1,7 @@
 from django.contrib import admin
 
+from .models import AuditLog
+
 
 class SoftDeleteAdminMixin:
     """Mix into a ModelAdmin for any model based on SoftDeleteModel/BaseModel
@@ -27,3 +29,19 @@ class SoftDeleteAdminMixin:
     def restore_selected(self, request, queryset):
         for obj in queryset:
             obj.restore()
+
+
+@admin.register(AuditLog)
+class AuditLogAdmin(admin.ModelAdmin):
+    list_display = ('created_at', 'actor', 'action', 'description', 'ip_address')
+    list_filter = ('action',)
+    search_fields = ('description', 'actor__username')
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False

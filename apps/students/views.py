@@ -1,5 +1,6 @@
 from django.contrib import messages
 from django.db import transaction
+from django.http import HttpResponse
 from django.core.exceptions import ValidationError
 from django.shortcuts import get_object_or_404, redirect
 from django.urls import reverse, reverse_lazy
@@ -319,16 +320,30 @@ def _registrar_name():
     return registrar.get_full_name() if registrar else ''
 
 
-def _render_id_card(request, student):
-    from apps.core.utils.pdf import render_to_pdf_response
+def _current_session_name(student):
+    """The session the student's level is currently in - their admission
+    session if no semester is running for it."""
+    from apps.academics.selectors import get_semester_for_level
 
-    context = _print_context(student)
-    context['registrar_name'] = _registrar_name()
-    context['guardian'] = getattr(student, 'guardian', None)
-    return render_to_pdf_response(
-        'students/id_card_pdf.html', context,
-        filename=_pdf_filename('id-card', student), inline=request.GET.get('download') != '1',
-    )
+    semester = get_semester_for_level(student.level, student.programme_id)
+    return (semester.session if semester else student.admission_session).name
+
+
+def _render_id_card(request, student):
+    from django.conf import settings
+
+    from .id_card import render_id_card_pdf
+
+    pdf = render_id_card_pdf(student, {
+        'college_name': settings.COLLEGE_NAME,
+        'session_name': _current_session_name(student),
+        'registrar_name': _registrar_name(),
+        'guardian': getattr(student, 'guardian', None),
+    })
+    disposition = 'attachment' if request.GET.get('download') == '1' else 'inline'
+    response = HttpResponse(pdf, content_type='application/pdf')
+    response['Content-Disposition'] = f'{disposition}; filename="{_pdf_filename("id-card", student)}"'
+    return response
 
 
 def _render_profile(request, student):

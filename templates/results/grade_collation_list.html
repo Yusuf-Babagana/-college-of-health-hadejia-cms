@@ -59,6 +59,7 @@
           <th>Student</th>
           <th>Total</th>
           <th>Grade</th>
+          <th>Comment</th>
           <th>Status</th>
           <th class="text-end">Actions</th>
         </tr>
@@ -72,6 +73,7 @@
           <td>{{ grade.student.user.get_full_name }}</td>
           <td>{{ grade.total_score }}</td>
           <td>{{ grade.letter_grade|default:'—' }}</td>
+          <td class="small">{{ grade.lecturer_comment|default:'—' }}</td>
           <td>
             {% if grade.status == 'submitted' %}<span class="badge bg-secondary">Submitted</span>
             {% elif grade.status == 'approved' %}<span class="badge bg-success">Approved</span>
@@ -94,7 +96,7 @@
           </td>
         </tr>
         {% empty %}
-        <tr><td colspan="8" class="text-center text-muted py-4">No locked grades match this filter.</td></tr>
+        <tr><td colspan="9" class="text-center text-muted py-4">No locked grades match this filter.</td></tr>
         {% endfor %}
       </tbody>
     </table>
