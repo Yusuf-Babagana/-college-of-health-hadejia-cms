@@ -87,6 +87,7 @@
           <th>Course</th>
           <th>Total</th>
           <th>Letter</th>
+          <th>Comment</th>
         </tr>
       </thead>
       <tbody>
@@ -97,9 +98,10 @@
           <td>{{ grade.course_offering.course.code }}</td>
           <td>{{ grade.total_score }}</td>
           <td>{{ grade.letter_grade|default:'—' }}</td>
+          <td class="small">{{ grade.lecturer_comment|default:'—' }}</td>
         </tr>
         {% empty %}
-        <tr><td colspan="5" class="text-center text-muted py-4">No approved grades yet.</td></tr>
+        <tr><td colspan="6" class="text-center text-muted py-4">No approved grades yet.</td></tr>
         {% endfor %}
       </tbody>
     </table>

@@ -46,6 +46,10 @@ class Grade(BaseModel):
         validators=[MinValueValidator(0), MaxValueValidator(60)],
         help_text='Examination score, out of 60.',
     )
+    lecturer_comment = models.CharField(
+        'comment', max_length=255, blank=True,
+        help_text="Lecturer's optional remark about this student on the score sheet.",
+    )
     status = models.CharField(max_length=10, choices=Status.choices, default=Status.DRAFT)
     submitted_at = models.DateTimeField(null=True, blank=True)
     reviewed_at = models.DateTimeField(null=True, blank=True)

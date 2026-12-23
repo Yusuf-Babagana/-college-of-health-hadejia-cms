@@ -53,12 +53,15 @@
           {% for offering in assigned_offerings %}
           <tr>
             <td><span class="badge badge-teal">{{ offering.course.code }}</span></td>
-            <td>{{ offering.course.title }}</td>
+            <td>{{ offering.course.title }}{% if offering.course.department.is_general_studies %} <span class="badge bg-info text-dark">General Studies</span>{% endif %}</td>
             <td>{{ offering.course.credit_units }}</td>
             <td>{{ offering.registered_count }}/{{ offering.capacity }}</td>
             <td class="text-end">
               <a href="{% url 'results:class_list' offering.pk %}" class="btn btn-sm btn-outline-secondary">
                 <i class="bi bi-people"></i> Class List
+              </a>
+              <a href="{% url 'attendance:mark' offering.pk %}" class="btn btn-sm btn-outline-primary">
+                <i class="bi bi-check2-square"></i> Attendance
               </a>
             </td>
           </tr>
@@ -77,9 +80,9 @@
   <div class="list-group list-group-flush">
     <a href="{% url 'results:lecturer_offerings' %}" class="list-group-item list-group-item-action">Grade Entry (CA / Exam / Total)</a>
     <a href="{% url 'results:lecturer_offerings' %}" class="list-group-item list-group-item-action">Class Lists</a>
-    <a href="{% url 'documents:library' %}" class="list-group-item list-group-item-action">Department Documents (Upload / Download PDFs)</a>
+    <a href="{% url 'documents:library' %}" class="list-group-item list-group-item-action">E-Books (Upload &amp; Read)</a>
     <a href="{% url 'academics:calendar' %}" class="list-group-item list-group-item-action">Academic Calendar</a>
-    <span class="list-group-item disabled">Attendance <span class="badge bg-secondary float-end">Soon</span></span>
+    <a href="{% url 'attendance:class_list' %}" class="list-group-item list-group-item-action">Attendance</a>
   </div>
 </div>
 {% endblock %}

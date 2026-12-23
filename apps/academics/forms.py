@@ -7,7 +7,7 @@ from apps.core.forms import CrispyFormMixin
 from apps.admissions.models import Programme
 
 from . import selectors
-from .models import AcademicSession, LevelSemesterState, Semester
+from .models import AcademicSession, CalendarActivity, LevelSemesterState, Semester
 from .models.level_state import DUPLICATE_MESSAGE
 
 
@@ -158,3 +158,26 @@ class RegistrationWindowForm(CrispyFormMixin, forms.Form):
         if start and end and end <= start:
             self.add_error('registration_end', 'Registration close date must be after the open date.')
         return cleaned_data
+
+
+class CalendarActivityForm(CrispyFormMixin, forms.ModelForm):
+    submit_label = 'Save Activity'
+
+    class Meta:
+        model = CalendarActivity
+        fields = (
+            'session', 'semester_name', 'title', 'start_date', 'end_date',
+            'programme', 'department', 'level', 'description',
+        )
+        widgets = {
+            'start_date': forms.DateInput(attrs={'type': 'date'}, format='%Y-%m-%d'),
+            'end_date': forms.DateInput(attrs={'type': 'date'}, format='%Y-%m-%d'),
+            'description': forms.Textarea(attrs={'rows': 3}),
+        }
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields['programme'].queryset = Programme.objects.filter(is_active=True).order_by('name')
+        self.fields['programme'].empty_label = 'All programmes'
+        self.fields['department'].empty_label = 'All departments'
+        self.fields['level'].choices = [('', 'All levels'), *Level.choices]

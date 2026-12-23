@@ -22,9 +22,10 @@
     <a href="{% url 'departments:department_list' %}" class="list-group-item list-group-item-action">Manage Departments</a>
     <a href="{% url 'lecturers:lecturer_list' %}" class="list-group-item list-group-item-action">Manage Lecturers</a>
     <a href="{% url 'students:student_list' %}" class="list-group-item list-group-item-action">Manage Students</a>
+    <a href="{% url 'accounts:student_password_reset' %}" class="list-group-item list-group-item-action">Reset Student Password</a>
     <a href="{% url 'courses:course_list' %}" class="list-group-item list-group-item-action">Manage Course Catalog</a>
     <a href="{% url 'admin:index' %}" class="list-group-item list-group-item-action">Roles, Groups & Advanced Admin</a>
-    <span class="list-group-item disabled">Academic Calendar <span class="badge bg-secondary float-end">Soon</span></span>
+    <a href="{% url 'academics:calendar' %}" class="list-group-item list-group-item-action">Academic Calendar</a>
     <span class="list-group-item disabled">Audit Logs <span class="badge bg-secondary float-end">Soon</span></span>
     <span class="list-group-item disabled">Database Backup <span class="badge bg-secondary float-end">Soon</span></span>
   </div>

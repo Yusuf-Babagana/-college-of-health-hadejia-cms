@@ -18,22 +18,64 @@
   </div>
 {% else %}
 
-{% if is_overseer %}
 <div class="card shadow-sm mb-3">
   <div class="card-body">
     <form method="get" class="row g-2 align-items-center">
-      <div class="col-md-4">
-        <select name="department" class="form-select" onchange="this.form.submit()">
-          <option value="">All Departments</option>
-          {% for dept in departments %}
-            <option value="{{ dept.pk }}" {% if dept.pk|stringformat:'s' == current_department %}selected{% endif %}>{{ dept.code }}</option>
-          {% endfor %}
+      <div class="col-md-4 col-lg-3">
+        <input type="search" name="q" value="{{ filters.q }}" class="form-control" placeholder="Name or matric number" aria-label="Search students">
+      </div>
+      {% if is_overseer %}
+      <div class="col-6 col-md-2">
+        <select name="department" class="form-select" aria-label="Course department">
+          <option value="">All course depts</option>
+          {% for dept in departments %}<option value="{{ dept.pk }}" {% if dept.pk|stringformat:'s' == current_department %}selected{% endif %}>{{ dept.code }}</option>{% endfor %}
         </select>
+      </div>
+      {% endif %}
+      <div class="col-6 col-md-2">
+        <select name="programme" class="form-select" aria-label="Programme">
+          <option value="">All programmes</option>
+          {% for value, label in programme_options %}<option value="{{ value }}" {% if value == filters.programme %}selected{% endif %}>{{ label }}</option>{% endfor %}
+        </select>
+      </div>
+      <div class="col-6 col-md-2">
+        <select name="student_department" class="form-select" aria-label="Student department">
+          <option value="">All departments</option>
+          {% for value, label in department_options %}<option value="{{ value }}" {% if value == filters.student_department %}selected{% endif %}>{{ label }}</option>{% endfor %}
+        </select>
+      </div>
+      <div class="col-6 col-md-2">
+        <select name="level" class="form-select" aria-label="Level">
+          <option value="">All levels</option>
+          {% for value, label in level_options %}<option value="{{ value }}" {% if value == filters.level %}selected{% endif %}>{{ label }}</option>{% endfor %}
+        </select>
+      </div>
+      <div class="col-6 col-md-2">
+        <select name="session" class="form-select" aria-label="Academic session">
+          <option value="">All sessions</option>
+          {% for value, label in session_options %}<option value="{{ value }}" {% if value == filters.session %}selected{% endif %}>{{ label }}</option>{% endfor %}
+        </select>
+      </div>
+      <div class="col-6 col-md-2">
+        <select name="semester_name" class="form-select" aria-label="Semester">
+          <option value="">Both semesters</option>
+          {% for value, label in semester_options %}<option value="{{ value }}" {% if value == filters.semester_name %}selected{% endif %}>{{ label }}</option>{% endfor %}
+        </select>
+      </div>
+      <div class="col-6 col-md-2">
+        <select name="status" class="form-select" aria-label="Status">
+          <option value="">Any status</option>
+          <option value="pending" {% if filters.status == 'pending' %}selected{% endif %}>Pending</option>
+          <option value="approved" {% if filters.status == 'approved' %}selected{% endif %}>Approved</option>
+        </select>
+      </div>
+      <div class="col-auto">
+        <button type="submit" class="btn btn-outline-primary"><i class="bi bi-search me-1"></i> Filter</button>
+        <a href="{% url 'courses:registration_approvals' %}" class="btn btn-link">Clear</a>
       </div>
     </form>
   </div>
 </div>
-{% endif %}
 
 <p class="text-muted small">
   Approving a student's registration locks it against further self-service add/drop and
@@ -41,13 +83,31 @@
   courses on their behalf.
 </p>
 
+{# The row checkboxes and per-row forms can't be nested, so checkboxes point at this form by id. #}
+<form id="bulk-approve" method="post" action="{% url 'courses:bulk_approve_registrations' %}"
+      onsubmit="const n = document.querySelectorAll('.row-pick:checked').length; if (!n) { alert('Select at least one registration.'); return false; } return confirm('Approve ' + n + ' selected registration(s)?');">
+  {% csrf_token %}
+  {% for key, value in filters.items %}<input type="hidden" name="{{ key }}" value="{{ value }}">{% endfor %}
+  <input type="hidden" name="department" value="{{ current_department }}">
+</form>
+
+<div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-2">
+  <span class="text-muted small">Showing {{ rows|length }} of {{ total_count }} registration{{ total_count|pluralize }}</span>
+  <button type="submit" form="bulk-approve" class="btn btn-success btn-sm" {% if not has_selectable %}disabled{% endif %}>
+    <i class="bi bi-check2-all me-1"></i>Approve Selected
+  </button>
+</div>
+
 <div class="card shadow-sm">
   <div class="table-responsive">
     <table class="table table-hover align-middle mb-0">
       <thead class="table-light">
         <tr>
+          <th><input type="checkbox" class="form-check-input" aria-label="Select all shown" {% if not has_selectable %}disabled{% endif %}
+                     onclick="document.querySelectorAll('.row-pick').forEach(cb => cb.checked = this.checked)"></th>
           <th>Matric Number</th>
           <th>Student</th>
+          <th>Programme / Level</th>
           <th>Semester</th>
           <th>Courses</th>
           <th>Units</th>
@@ -58,10 +118,14 @@
       <tbody>
         {% for row in rows %}
         <tr>
+          <td>{% if row.can_act and not row.is_approved %}<input type="checkbox" class="form-check-input row-pick" name="rows" value="{{ row.key }}" form="bulk-approve" aria-label="Select {{ row.student.matric_number }}">{% endif %}</td>
           <td><span class="badge badge-teal">{{ row.student.matric_number }}</span></td>
-          <td>{{ row.student.user.get_full_name }}</td>
-          <td>{{ row.semester }}</td>
-          <td>{{ row.registrations|length }}</td>
+          <td>{{ row.student.user.get_full_name }}<div class="small text-muted">{{ row.student.department.name }}</div></td>
+          <td class="small">{{ row.student.programme.short_code|default:"—" }}<div class="text-muted">{{ row.student.get_level_display }}</div></td>
+          <td class="small">{{ row.semester }}</td>
+          <td title="{% for reg in row.registrations %}{{ reg.course_offering.course.code }} {% endfor %}">{{ row.registrations|length }}
+            <div class="small text-muted">{% for reg in row.registrations %}{{ reg.course_offering.course.code }}{% if not forloop.last %}, {% endif %}{% endfor %}</div>
+          </td>
           <td>{{ row.total_units }}</td>
           <td>
             {% if row.is_approved %}
@@ -70,22 +134,26 @@
               <span class="badge bg-warning text-dark">Pending</span>
             {% endif %}
           </td>
-          <td class="text-end">
-            <a href="{% url 'courses:manage_student_registration' row.student.pk row.semester.pk %}"
-               class="btn btn-sm btn-outline-secondary">
-              <i class="bi bi-gear"></i> Manage
-            </a>
-            {% if not row.is_approved %}
-            <form method="post" action="{% url 'courses:approve_registration' row.student.pk row.semester.pk %}" class="d-inline"
-                  onsubmit="return confirm('Approve {{ row.student.matric_number }}\'s registration for {{ row.semester }}?');">
-              {% csrf_token %}
-              <button type="submit" class="btn btn-sm btn-success"><i class="bi bi-check-circle"></i> Approve</button>
-            </form>
+          <td class="text-end text-nowrap">
+            {% if row.can_act %}
+              <a href="{% url 'courses:manage_student_registration' row.student.pk row.semester.pk %}"
+                 class="btn btn-sm btn-outline-secondary">
+                <i class="bi bi-gear"></i> Manage
+              </a>
+              {% if not row.is_approved %}
+              <form method="post" action="{% url 'courses:approve_registration' row.student.pk row.semester.pk %}" class="d-inline"
+                    onsubmit="return confirm('Approve {{ row.student.matric_number|escapejs }}\'s registration?');">
+                {% csrf_token %}
+                <button type="submit" class="btn btn-sm btn-success"><i class="bi bi-check-circle"></i> Approve</button>
+              </form>
+              {% endif %}
+            {% else %}
+              <span class="small text-muted">Approved by the student's own HOD</span>
             {% endif %}
           </td>
         </tr>
         {% empty %}
-        <tr><td colspan="7" class="text-center text-muted py-4">No pending registrations found.</td></tr>
+        <tr><td colspan="9" class="text-center text-muted py-4">No registrations match.</td></tr>
         {% endfor %}
       </tbody>
     </table>

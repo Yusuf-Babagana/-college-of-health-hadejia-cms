@@ -66,6 +66,47 @@ def get_submitted_grades_for_department(department=None, *, semester=None):
     return qs
 
 
+def get_pending_score_sheets(department=None):
+    """One entry per course offering with a submission awaiting the HOD -
+    the whole score sheet is the unit of review. department=None spans all.
+    """
+    from django.db.models import Count, Max
+
+    from apps.courses.models import CourseOffering
+
+    totals = {
+        row['course_offering']: row
+        for row in get_submitted_grades_for_department(department)
+        .order_by().values('course_offering')
+        .annotate(student_count=Count('id'), submitted_at=Max('submitted_at'))
+    }
+    offerings = CourseOffering.all_objects.filter(pk__in=totals).select_related(
+        'course', 'course__department', 'course__programme', 'semester', 'semester__session',
+        'semester__programme', 'lecturer', 'lecturer__user',
+    )
+    sheets = [
+        {
+            'offering': offering,
+            'programme': offering.course.programme or offering.semester.programme,
+            'student_count': totals[offering.pk]['student_count'],
+            'submitted_at': totals[offering.pk]['submitted_at'],
+        }
+        for offering in offerings
+    ]
+    sheets.sort(key=lambda sheet: (sheet['submitted_at'] is None, sheet['submitted_at'], sheet['offering'].course.code))
+    return sheets
+
+
+def get_latest_rejection(course_offering):
+    """The rejection the lecturer still has to act on, or None."""
+    review = course_offering.score_sheet_reviews.select_related('reviewed_by').first()
+    if not review or review.decision != review.Decision.REJECTED:
+        return None
+    if not course_offering.grades.filter(status=Grade.Status.REJECTED).exists():
+        return None
+    return review
+
+
 def get_approved_grades(*, department=None, semester=None):
     qs = Grade.objects.filter(status=Grade.Status.APPROVED).select_related(
         'student', 'student__user', 'course_offering', 'course_offering__course', 'course_offering__semester',

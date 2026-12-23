@@ -1,0 +1,100 @@
+{% extends 'dashboard_base.html' %}
+
+{% block title %}Score Sheet {{ offering.course.code }} · {{ COLLEGE_SHORT_NAME }}{% endblock %}
+{% block breadcrumb_items %}
+  <li class="breadcrumb-item"><a href="{% url 'results:grade_review_list' %}">Review Grades</a></li>
+  <li class="breadcrumb-item active">{{ offering.course.code }}</li>
+{% endblock %}
+
+{% block content %}
+<h4 class="mb-3">{{ offering.course.code }} - {{ offering.course.title }}</h4>
+
+<div class="card shadow-sm mb-3">
+  <div class="card-body">
+    <div class="row g-3 small">
+      <div class="col-6 col-md-3"><div class="text-muted">Programme</div><div class="fw-semibold">{{ programme.name|default:"All programmes" }}</div></div>
+      <div class="col-6 col-md-3"><div class="text-muted">Department</div><div class="fw-semibold">{{ offering.course.department.name }}</div></div>
+      <div class="col-6 col-md-3"><div class="text-muted">Level</div><div class="fw-semibold">{{ offering.course.get_level_display }}</div></div>
+      <div class="col-6 col-md-3"><div class="text-muted">Session / Semester</div><div class="fw-semibold">{{ offering.semester.session.name }} · {{ offering.semester.get_name_display }}</div></div>
+      <div class="col-6 col-md-3"><div class="text-muted">Lecturer</div><div class="fw-semibold">{{ offering.lecturer.user.get_full_name|default:"Unassigned" }}</div></div>
+      <div class="col-6 col-md-3"><div class="text-muted">Submitted</div><div class="fw-semibold">{{ submitted_at|date:"j M Y, H:i"|default:"—" }}</div></div>
+      <div class="col-6 col-md-3"><div class="text-muted">Students on sheet</div><div class="fw-semibold">{{ grades|length }}</div></div>
+      <div class="col-6 col-md-3"><div class="text-muted">Awaiting your decision</div><div class="fw-semibold">{{ pending_count }}</div></div>
+    </div>
+  </div>
+</div>
+
+<div class="card shadow-sm mb-3">
+  <div class="table-responsive">
+    <table class="table table-sm table-hover align-middle mb-0">
+      <thead class="table-light">
+        <tr>
+          <th>#</th><th>Matric Number</th><th>Name</th><th>CA1</th><th>CA2</th><th>CA</th>
+          <th>Comment</th><th>Exam</th><th>Total</th><th>Grade</th><th>Status</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for grade in grades %}
+        <tr>
+          <td>{{ forloop.counter }}</td>
+          <td><span class="badge badge-teal">{{ grade.student.matric_number }}</span></td>
+          <td>{{ grade.student.user.get_full_name }}</td>
+          <td>{{ grade.ca1_score }}</td>
+          <td>{{ grade.ca2_score }}</td>
+          <td>{{ grade.ca_score }}</td>
+          <td class="small">{{ grade.lecturer_comment|default:'—' }}</td>
+          <td>{{ grade.exam_score }}</td>
+          <td class="fw-semibold">{{ grade.total_score }}</td>
+          <td>{{ grade.letter_grade|default:'—' }}</td>
+          <td><span class="badge {% if grade.status == 'submitted' %}bg-warning text-dark{% elif grade.status == 'approved' %}bg-success{% elif grade.status == 'rejected' %}bg-danger{% elif grade.status == 'published' %}bg-primary{% else %}bg-secondary{% endif %}">{{ grade.get_status_display }}</span></td>
+        </tr>
+        {% empty %}
+        <tr><td colspan="11" class="text-center text-muted py-4">No scores on this sheet.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+
+{% if pending_count %}
+<div class="card shadow-sm mb-3">
+  <div class="card-body">
+    <div class="row g-3 align-items-start">
+      <div class="col-md-4">
+        <form method="post" action="{% url 'results:approve_score_sheet' offering.pk %}"
+              onsubmit="return confirm('Approve the entire score sheet for {{ offering.course.code|escapejs }} ({{ pending_count }} students)?');">
+          {% csrf_token %}
+          <input type="hidden" name="token" value="{{ token }}">
+          <button type="submit" class="btn btn-success w-100"><i class="bi bi-check-circle me-1"></i>Approve Entire Score Sheet</button>
+        </form>
+      </div>
+      <div class="col-md-8">
+        <form method="post" action="{% url 'results:reject_score_sheet' offering.pk %}" class="d-flex flex-column flex-sm-row gap-2"
+              onsubmit="return confirm('Reject the entire score sheet and return it to the lecturer?');">
+          {% csrf_token %}
+          <input type="hidden" name="token" value="{{ token }}">
+          <input type="text" name="reason" class="form-control" maxlength="255" required placeholder="Reason for rejection (required)">
+          <button type="submit" class="btn btn-danger text-nowrap"><i class="bi bi-x-circle me-1"></i>Reject Entire Score Sheet</button>
+        </form>
+      </div>
+    </div>
+  </div>
+</div>
+{% else %}
+  <div class="alert alert-info">Nothing on this sheet is awaiting review.</div>
+{% endif %}
+
+{% if reviews %}
+<div class="card shadow-sm">
+  <div class="card-header bg-transparent"><i class="bi bi-clock-history me-2 text-brand"></i>Decision History</div>
+  <ul class="list-group list-group-flush small">
+    {% for review in reviews %}
+    <li class="list-group-item">
+      <strong>{{ review.get_decision_display }}</strong> by {{ review.reviewed_by.get_full_name|default:review.reviewed_by.username }}
+      on {{ review.created_at|date:"j M Y, H:i" }} ({{ review.student_count }} students){% if review.reason %} — {{ review.reason }}{% endif %}
+    </li>
+    {% endfor %}
+  </ul>
+</div>
+{% endif %}
+{% endblock %}

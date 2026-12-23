@@ -41,6 +41,7 @@
         <th>Total</th>
         <th>Grade</th>
         <th>Points</th>
+        <th>Comment</th>
       </tr>
     </thead>
     <tbody>
@@ -54,9 +55,10 @@
         <td>{{ grade.total_score }}</td>
         <td>{{ grade.letter_grade|default:'-' }}</td>
         <td>{{ grade.grade_point|default:'-' }}</td>
+        <td>{{ grade.lecturer_comment }}</td>
       </tr>
       {% empty %}
-      <tr><td colspan="8">No HOD-approved grades yet for this course.</td></tr>
+      <tr><td colspan="9">No HOD-approved grades yet for this course.</td></tr>
       {% endfor %}
     </tbody>
   </table>

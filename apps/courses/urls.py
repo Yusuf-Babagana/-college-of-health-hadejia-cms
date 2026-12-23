@@ -27,6 +27,10 @@ urlpatterns = [
 
     path('registrations/approvals/', views.RegistrationApprovalQueueView.as_view(), name='registration_approvals'),
     path(
+        'registrations/approvals/bulk/', views.BulkApproveRegistrationView.as_view(),
+        name='bulk_approve_registrations',
+    ),
+    path(
         'registrations/approvals/<uuid:student_pk>/<uuid:semester_pk>/approve/',
         views.ApproveRegistrationView.as_view(), name='approve_registration',
     ),
@@ -49,5 +53,8 @@ urlpatterns = [
     path('my-registrations/<uuid:pk>/drop/', views.DropCourseView.as_view(), name='drop_course'),
     path('my-registrations/slip/', views.RegistrationSlipPDFView.as_view(), name='registration_slip'),
     path('my-registrations/exam-card/', views.ExamCardView.as_view(), name='exam_card'),
+    path('exam-cards/', views.ExamCardBulkView.as_view(), name='exam_cards'),
+    path('exam-cards/print/', views.ExamCardPrintView.as_view(), name='exam_cards_print'),
+    path('exam-cards/<uuid:pk>/preview/', views.ExamCardPreviewView.as_view(), name='exam_card_preview'),
     path('my-carryover/', views.MyCarryoverView.as_view(), name='my_carryover'),
 ]

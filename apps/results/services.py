@@ -5,9 +5,10 @@ editable) -> submitted (locked, awaiting HOD) -> approved/rejected (HOD
 decision) -> published (Exam Officer, visible to the student).
 """
 from django.core.exceptions import ValidationError
+from django.db import transaction
 from django.utils import timezone
 
-from .models import Grade
+from .models import Grade, ScoreSheetReview
 
 
 def sync_grades_for_offering(course_offering):
@@ -39,17 +40,50 @@ def submit_grades(course_offering):
     return grades.update(status=Grade.Status.SUBMITTED, submitted_at=timezone.now())
 
 
-def review_grade(grade, *, approve, reviewer, comment=''):
-    """FR: only the HOD reviews lecturer-submitted grades."""
-    if grade.status != Grade.Status.SUBMITTED:
-        raise ValidationError('Only submitted grades can be reviewed.')
+def score_sheet_token(grades):
+    """Fingerprint of exactly what the HOD was shown, so a decision can't
+    land on a sheet that changed after the page was opened (a late
+    registration submitted afterwards, or an unlock and resubmission).
+    """
+    latest = max((g.submitted_at for g in grades if g.submitted_at), default=None)
+    return f'{len(grades)}:{latest.isoformat() if latest else ""}'
 
-    grade.status = Grade.Status.APPROVED if approve else Grade.Status.REJECTED
-    grade.reviewed_at = timezone.now()
-    grade.reviewed_by = reviewer
-    grade.review_comment = comment
-    grade.save(update_fields=['status', 'reviewed_at', 'reviewed_by', 'review_comment', 'updated_at'])
-    return grade
+
+@transaction.atomic
+def review_score_sheet(course_offering, *, approve, reviewer, reason='', expected_token=None):
+    """FR: the HOD approves or rejects a whole submitted score sheet - every
+    submitted grade of one course offering, never student by student.
+    """
+    reason = reason.strip()[:255]
+    if not approve and not reason:
+        raise ValidationError('Give a reason for rejecting this score sheet.')
+
+    grades = list(
+        Grade.objects.select_for_update().filter(course_offering=course_offering, status=Grade.Status.SUBMITTED)
+    )
+    if not grades:
+        raise ValidationError('This score sheet has no submission awaiting review - it may already be decided.')
+    if expected_token is not None and expected_token != score_sheet_token(grades):
+        raise ValidationError('This score sheet changed after you opened it. Review it again before deciding.')
+
+    now = timezone.now()
+    updated = Grade.objects.filter(
+        pk__in=[g.pk for g in grades], status=Grade.Status.SUBMITTED,
+    ).update(
+        status=Grade.Status.APPROVED if approve else Grade.Status.REJECTED,
+        reviewed_at=now, reviewed_by=reviewer, review_comment='' if approve else reason, updated_at=now,
+    )
+    if updated != len(grades):
+        raise ValidationError('This score sheet was reviewed by someone else. Reload and check it.')
+
+    return ScoreSheetReview.objects.create(
+        course_offering=course_offering,
+        decision=ScoreSheetReview.Decision.APPROVED if approve else ScoreSheetReview.Decision.REJECTED,
+        reviewed_by=reviewer,
+        reason='' if approve else reason,
+        student_count=updated,
+        submitted_at=max((g.submitted_at for g in grades if g.submitted_at), default=None),
+    )
 
 
 def publish_grades_for_offerings(course_offerings):

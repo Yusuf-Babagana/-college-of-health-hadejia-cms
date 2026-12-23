@@ -3,7 +3,7 @@ from django.contrib.auth.mixins import LoginRequiredMixin
 from django.core.exceptions import ValidationError
 from django.http import JsonResponse
 from django.shortcuts import get_object_or_404, redirect
-from django.urls import reverse_lazy
+from django.urls import reverse, reverse_lazy
 from django.views.generic import CreateView, FormView, ListView, TemplateView, UpdateView, View
 
 from apps.core.constants import Level, Role
@@ -12,17 +12,19 @@ from apps.core.mixins import PaginatedListMixin, RoleRequiredMixin
 from . import selectors, services
 from .forms import (
     AcademicSessionForm,
+    CalendarActivityForm,
     LevelSemesterSelectionForm,
     LevelSemesterStateForm,
     RegistrationWindowForm,
     SemesterForm,
 )
-from .models import AcademicSession, LevelSemesterState, Semester
+from .models import AcademicSession, CalendarActivity, LevelSemesterState, Semester
 
 
 class AcademicCalendarView(LoginRequiredMixin, TemplateView):
     """The academic calendar with a live countdown - a student sees their
-    own level's semester, staff see every semester currently running."""
+    own level's semester and the activities for their programme, staff see
+    every semester currently running and can filter any session."""
     template_name = 'academics/calendar.html'
 
     def get_context_data(self, **kwargs):
@@ -36,7 +38,55 @@ class AcademicCalendarView(LoginRequiredMixin, TemplateView):
         context['semesters'] = semesters
         context['events'] = selectors.get_calendar_events(semesters)
         context['countdown'] = selectors.get_semester_countdown(semesters)
+
+        if student:
+            session = semesters[0].session if semesters else None
+            activities = list(selectors.get_calendar_activities(
+                session, programme=student.programme_id, department=student.department_id,
+                level=student.level, audience_only=True,
+            )) if session else []
+        else:
+            session, activities = self._staff_activities(context)
+
+        user = self.request.user
+        context.update({
+            'student': student,
+            'session': session,
+            'activities': activities,
+            'view_mode': 'calendar' if self.request.GET.get('view') == 'calendar' else 'list',
+            'can_manage': user.is_superuser or user.role in AcademicManagementRoleMixin.allowed_roles,
+        })
+        if context['view_mode'] == 'calendar':
+            context['months'] = selectors.build_month_grid(activities)
         return context
+
+    def _staff_activities(self, context):
+        from apps.departments.selectors import get_active_departments
+
+        data = self.request.GET
+        sessions = selectors.get_active_sessions()
+        departments = get_active_departments()
+        programmes = selectors.get_active_programmes()
+        session = _pick(sessions, data.get('session')) or selectors.get_current_session() or sessions.first()
+        programme = _pick(programmes, data.get('programme'))
+        department = _pick(departments, data.get('department'))
+        level = data.get('level', '')
+        level = int(level) if level.isdigit() else None
+        context.update({
+            'sessions': sessions, 'programmes': programmes, 'departments': departments,
+            'level_choices': Level.choices, 'current_programme': programme,
+            'current_department': department, 'current_level': level,
+        })
+        if not session:
+            return None, []
+        return session, list(selectors.get_calendar_activities(
+            session, programme=programme, department=department, level=level,
+        ))
+
+
+def _pick(queryset, raw):
+    """The row of ``queryset`` with pk ``raw``, or None if blank or bogus."""
+    return queryset.filter(pk=raw).first() if raw and _is_uuid(raw) else None
 
 
 class AcademicManagementRoleMixin(RoleRequiredMixin):
@@ -360,3 +410,50 @@ class SemesterRegistrationWindowView(AcademicManagementRoleMixin, FormView):
         )
         messages.success(self.request, f'Registration window updated for {self.semester}.')
         return redirect(self.success_url)
+
+
+class CalendarActivityMixin(AcademicManagementRoleMixin):
+    model = CalendarActivity
+    form_class = CalendarActivityForm
+    template_name = 'academics/calendar_activity_form.html'
+
+    def get_success_url(self):
+        return f"{reverse('academics:calendar')}?session={self.object.session_id}"
+
+
+class CalendarActivityCreateView(CalendarActivityMixin, CreateView):
+    def get_initial(self):
+        initial = super().get_initial()
+        session = _pick(selectors.get_active_sessions(), self.request.GET.get('session'))
+        if session:
+            initial['session'] = session.pk
+        return initial
+
+    def get_context_data(self, **kwargs):
+        context = super().get_context_data(**kwargs)
+        context['form_title'] = 'Add Calendar Activity'
+        return context
+
+    def form_valid(self, form):
+        form.instance.created_by = self.request.user
+        messages.success(self.request, f'"{form.instance.title}" added to the calendar.')
+        return super().form_valid(form)
+
+
+class CalendarActivityUpdateView(CalendarActivityMixin, UpdateView):
+    def get_context_data(self, **kwargs):
+        context = super().get_context_data(**kwargs)
+        context['form_title'] = f'Edit {self.object.title}'
+        return context
+
+    def form_valid(self, form):
+        messages.success(self.request, f'"{form.instance.title}" updated.')
+        return super().form_valid(form)
+
+
+class CalendarActivityDeleteView(AcademicManagementRoleMixin, View):
+    def post(self, request, pk):
+        activity = get_object_or_404(CalendarActivity, pk=pk)
+        activity.delete()  # soft delete
+        messages.success(request, f'"{activity.title}" removed from the calendar.')
+        return redirect(f"{reverse('academics:calendar')}?session={activity.session_id}")

@@ -5,6 +5,7 @@ and call these; they own request/response plumbing only.
 from django.contrib.auth import update_session_auth_hash
 from django.core.exceptions import ValidationError
 
+from apps.core.constants import Role
 from apps.core.utils.generators import generate_otp
 
 from .models import User
@@ -66,6 +67,21 @@ def reactivate_user(user):
     user.is_active_account = True
     user.save(update_fields=['is_active_account'])
     return user
+
+
+def reset_student_password(user):
+    """Give a student a new temporary password, on the same terms as a new
+    account: shown once, never stored in plain text, and it must be changed
+    at the next login. Changing the hash also signs out their open sessions.
+    """
+    if user.role != Role.STUDENT or user.is_superuser or user.is_staff:
+        raise ValidationError('Only student accounts can be reset here.')
+
+    password = generate_otp(length=6)
+    user.set_password(password)
+    user.must_change_password = True
+    user.save(update_fields=['password', 'must_change_password', 'updated_at'])
+    return password
 
 
 def complete_password_change(request, form):

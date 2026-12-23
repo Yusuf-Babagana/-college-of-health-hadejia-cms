@@ -1,5 +1,5 @@
 from django.contrib import messages
-from django.core.exceptions import ValidationError
+from django.core.exceptions import PermissionDenied, ValidationError
 from django.http import Http404
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse_lazy
@@ -7,6 +7,7 @@ from django.views.generic import CreateView, ListView, TemplateView, UpdateView,
 
 from apps.core.constants import Role
 from apps.core.mixins import PaginatedListMixin, RoleRequiredMixin
+from apps.core.utils.helpers import csv_safe
 from apps.courses.models import CourseOffering
 
 from . import selectors, services
@@ -93,6 +94,7 @@ class LecturerOfferingListView(LecturerResultsRoleMixin, ListView):
 
     def get_queryset(self):
         lecturer_profile = getattr(self.request.user, 'lecturer_profile', None)
+        self.current_semester_filter = 'all'
         if not lecturer_profile:
             return CourseOffering.objects.none()
 
@@ -113,17 +115,58 @@ class LecturerOfferingListView(LecturerResultsRoleMixin, ListView):
         return context
 
 
+def _get_class(request, pk):
+    """(offering, registrations) for one of this lecturer's classes. A shared
+    course lists everyone registered across its programme semesters."""
+    from apps.courses.selectors import get_class_group, get_class_list_for_offerings
+
+    lecturer_profile = getattr(request.user, 'lecturer_profile', None)
+    offering = get_object_or_404(
+        CourseOffering.objects.select_related('course', 'course__department', 'semester', 'semester__session'),
+        pk=pk, lecturer=lecturer_profile, lecturer__isnull=False,
+    )
+    return offering, get_class_list_for_offerings(get_class_group(offering))
+
+
+def _filter_class(registrations, data):
+    """Search and filter a class list. Returns (filters, registrations)."""
+    filters = {key: data.get(key, '').strip() for key in ('q', 'programme', 'department', 'level')}
+    words = filters['q'].lower().split()
+
+    def matches(reg):
+        student = reg.student
+        haystack = f'{student.matric_number} {student.user.get_full_name()}'.lower()
+        return (
+            all(word in haystack for word in words)
+            and filters['programme'] in ('', str(student.programme_id))
+            and filters['department'] in ('', str(student.department_id))
+            and filters['level'] in ('', str(student.level))
+        )
+
+    return filters, [reg for reg in registrations if matches(reg)]
+
+
 class ClassListView(LecturerResultsRoleMixin, TemplateView):
     template_name = 'results/class_list.html'
 
     def get_context_data(self, **kwargs):
-        from apps.courses.selectors import get_class_list_for_offering
-
         context = super().get_context_data(**kwargs)
-        lecturer_profile = getattr(self.request.user, 'lecturer_profile', None)
-        offering = get_object_or_404(CourseOffering, pk=kwargs['pk'], lecturer=lecturer_profile)
-        context['offering'] = offering
-        context['registrations'] = get_class_list_for_offering(offering)
+        offering, registrations = _get_class(self.request, kwargs['pk'])
+        filters, shown = _filter_class(registrations, self.request.GET)
+        students = [reg.student for reg in registrations]
+
+        def options(pairs):
+            return sorted({(str(value), label) for value, label in pairs if value}, key=lambda o: o[1])
+
+        context.update({
+            'offering': offering,
+            'registrations': shown,
+            'total_count': len(registrations),
+            'filters': filters,
+            'programme_options': options((s.programme_id, s.programme.name if s.programme else '') for s in students),
+            'department_options': options((s.department_id, s.department.name) for s in students),
+            'level_options': options((s.level, s.get_level_display()) for s in students),
+        })
         return context
 
 
@@ -135,18 +178,15 @@ class ClassListExportView(LecturerResultsRoleMixin, View):
 
         from django.http import HttpResponse
 
-        from apps.courses.selectors import get_class_list_for_offering
-
-        lecturer_profile = getattr(request.user, 'lecturer_profile', None)
-        offering = get_object_or_404(CourseOffering, pk=pk, lecturer=lecturer_profile)
-        registrations = get_class_list_for_offering(offering)
+        offering, registrations = _get_class(request, pk)
+        _, registrations = _filter_class(registrations, request.GET)
 
         filename = f'class-list-{offering.course.code}-{offering.semester}.csv'.replace('/', '-').replace(' ', '-')
         response = HttpResponse(content_type='text/csv')
         response['Content-Disposition'] = f'attachment; filename="{filename}"'
 
         writer = csv.writer(response)
-        writer.writerow(['Matric Number', 'Name', 'Level', 'Email', 'Phone'])
+        writer.writerow(['Matric Number', 'Name', 'Level', 'Email', 'Phone', 'Programme', 'Department'])
         for reg in registrations:
             writer.writerow([
                 reg.student.matric_number,
@@ -154,6 +194,8 @@ class ClassListExportView(LecturerResultsRoleMixin, View):
                 reg.student.get_level_display(),
                 reg.student.user.email,
                 reg.student.user.phone_number,
+                reg.student.programme.name if reg.student.programme else '',
+                reg.student.department.name,
             ])
         return response
 
@@ -163,7 +205,7 @@ class GradeEntryView(LecturerResultsRoleMixin, View):
 
     def get_offering(self, request, pk):
         lecturer_profile = getattr(request.user, 'lecturer_profile', None)
-        return get_object_or_404(CourseOffering, pk=pk, lecturer=lecturer_profile)
+        return get_object_or_404(CourseOffering, pk=pk, lecturer=lecturer_profile, lecturer__isnull=False)
 
     def get_formset(self, offering, data=None):
         editable_qs = selectors.get_grades_for_offering(offering).filter(
@@ -180,9 +222,13 @@ class GradeEntryView(LecturerResultsRoleMixin, View):
         offering = self.get_offering(request, pk)
         services.sync_grades_for_offering(offering)
         formset = self.get_formset(offering)
-        return render(request, self.template_name, {
+        return render(request, self.template_name, self._context(offering, formset))
+
+    def _context(self, offering, formset):
+        return {
             'offering': offering, 'formset': formset, 'locked_grades': self._locked_grades(offering),
-        })
+            'rejection': selectors.get_latest_rejection(offering),
+        }
 
     def post(self, request, pk):
         offering = self.get_offering(request, pk)
@@ -193,15 +239,13 @@ class GradeEntryView(LecturerResultsRoleMixin, View):
             return redirect('results:grade_entry', pk=offering.pk)
 
         messages.error(request, 'Please correct the errors below.')
-        return render(request, self.template_name, {
-            'offering': offering, 'formset': formset, 'locked_grades': self._locked_grades(offering),
-        })
+        return render(request, self.template_name, self._context(offering, formset))
 
 
 class SubmitGradesView(LecturerResultsRoleMixin, View):
     def post(self, request, pk):
         lecturer_profile = getattr(request.user, 'lecturer_profile', None)
-        offering = get_object_or_404(CourseOffering, pk=pk, lecturer=lecturer_profile)
+        offering = get_object_or_404(CourseOffering, pk=pk, lecturer=lecturer_profile, lecturer__isnull=False)
         count = services.submit_grades(offering)
         if count:
             messages.success(request, f'Submitted {count} grade(s) for HOD review.')
@@ -228,26 +272,33 @@ class HODReviewRoleMixin(RoleRequiredMixin):
         # Super Admins and Django superusers (the admin account) see every department.
         return self.request.user.is_super_admin
 
-    def get_grade_or_404(self, pk):
+    def get_offering_or_404(self, pk):
+        """An offering this reviewer may act on: the HOD's own department's,
+        or any for an overseer."""
+        offerings = CourseOffering.all_objects.select_related(
+            'course', 'course__department', 'course__programme', 'semester', 'semester__session',
+            'semester__programme', 'lecturer', 'lecturer__user',
+        )
         department = self.get_department()
         if department:
-            return get_object_or_404(Grade, pk=pk, course_offering__course__department=department)
+            return get_object_or_404(offerings, pk=pk, course__department=department)
         if self.is_overseer():
-            return get_object_or_404(Grade, pk=pk)
+            return get_object_or_404(offerings, pk=pk)
         raise Http404
 
 
 class GradeReviewListView(HODReviewRoleMixin, PaginatedListMixin, ListView):
+    """Pending score sheets - one row per course submission."""
     template_name = 'results/grade_review_list.html'
-    context_object_name = 'grades'
+    context_object_name = 'sheets'
 
     def get_queryset(self):
         department = self.get_department()
         if not department and not self.is_overseer():
-            return Grade.objects.none()
+            return []
 
         filter_department = department or self.request.GET.get('department')
-        return selectors.get_submitted_grades_for_department(filter_department)
+        return selectors.get_pending_score_sheets(filter_department)
 
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
@@ -262,28 +313,48 @@ class GradeReviewListView(HODReviewRoleMixin, PaginatedListMixin, ListView):
         return context
 
 
-class ApproveGradeView(HODReviewRoleMixin, View):
-    def post(self, request, pk):
-        grade = self.get_grade_or_404(pk)
-        try:
-            services.review_grade(grade, approve=True, reviewer=request.user)
-        except ValidationError as exc:
-            messages.error(request, exc.message)
-        else:
-            messages.success(request, f'Approved {grade}.')
-        return redirect('results:grade_review_list')
+class ScoreSheetDetailView(HODReviewRoleMixin, TemplateView):
+    """The complete score sheet, inspected before approving or rejecting."""
+    template_name = 'results/score_sheet_review.html'
+
+    def get_context_data(self, **kwargs):
+        context = super().get_context_data(**kwargs)
+        offering = self.get_offering_or_404(kwargs['pk'])
+        grades = list(selectors.get_grades_for_offering(offering).order_by('student__matric_number'))
+        pending = [g for g in grades if g.status == Grade.Status.SUBMITTED]
+        context.update({
+            'offering': offering,
+            'programme': offering.course.programme or offering.semester.programme,
+            'grades': grades,
+            'pending_count': len(pending),
+            'submitted_at': max((g.submitted_at for g in pending if g.submitted_at), default=None),
+            'token': services.score_sheet_token(pending),
+            'reviews': offering.score_sheet_reviews.select_related('reviewed_by'),
+        })
+        return context
 
 
-class RejectGradeView(HODReviewRoleMixin, View):
+class ReviewScoreSheetView(HODReviewRoleMixin, View):
+    approve = True
+
     def post(self, request, pk):
-        grade = self.get_grade_or_404(pk)
-        comment = request.POST.get('comment', '').strip()
+        offering = self.get_offering_or_404(pk)
         try:
-            services.review_grade(grade, approve=False, reviewer=request.user, comment=comment)
+            review = services.review_score_sheet(
+                offering, approve=self.approve, reviewer=request.user,
+                reason=request.POST.get('reason', ''), expected_token=request.POST.get('token', ''),
+            )
         except ValidationError as exc:
             messages.error(request, exc.message)
+            return redirect('results:score_sheet_review', pk=offering.pk)
+
+        if self.approve:
+            messages.success(request, f'Approved the {offering.course.code} score sheet ({review.student_count} students).')
         else:
-            messages.success(request, f'Rejected {grade}. The lecturer can now correct and resubmit it.')
+            messages.success(
+                request,
+                f'Rejected the {offering.course.code} score sheet. It has been returned to the lecturer.',
+            )
         return redirect('results:grade_review_list')
 
 
@@ -429,30 +500,16 @@ class MyScoreSheetView(RoleRequiredMixin, TemplateView):
 
 
 # ---------------------------------------------------------------------------
-# Transcript (student self-service + Exam Officer lookup)
+# Transcript (Exam Office only)
 # ---------------------------------------------------------------------------
 
 class MyTranscriptPDFView(RoleRequiredMixin, View):
+    """Students no longer generate transcripts: they are issued by the Exam
+    Office only. The URL stays so old links get a clear refusal."""
     allowed_roles = (Role.STUDENT,)
 
     def get(self, request):
-        from apps.core.utils.pdf import render_to_pdf_response
-
-        student_profile = getattr(request.user, 'student_profile', None)
-        if not student_profile:
-            messages.error(request, 'No student profile linked to your account.')
-            return redirect('results:my_results')
-
-        transcript = selectors.get_transcript_for_student(student_profile)
-        return render_to_pdf_response(
-            'results/transcript_pdf.html',
-            {
-                'student': student_profile,
-                'college_name': 'College of Health Sciences and Technology, Hadejia',
-                **transcript,
-            },
-            filename=f'transcript-{student_profile.matric_number}.pdf'.replace('/', '-'),
-        )
+        raise PermissionDenied('Transcripts are issued by the Examination Office.')
 
 
 class TranscriptSearchView(ExamOfficerRoleMixin, TemplateView):
@@ -528,7 +585,7 @@ class BroadsheetCSVExportView(ExamOfficerRoleMixin, View):
         response['Content-Disposition'] = f'attachment; filename="{filename}"'
 
         writer = csv.writer(response)
-        writer.writerow(['Matric Number', 'Name', 'CA', 'Exam', 'Total', 'Grade', 'Points'])
+        writer.writerow(['Matric Number', 'Name', 'CA', 'Exam', 'Total', 'Grade', 'Points', 'Comment'])
         for grade in grades:
             writer.writerow([
                 grade.student.matric_number,
@@ -538,6 +595,7 @@ class BroadsheetCSVExportView(ExamOfficerRoleMixin, View):
                 grade.total_score,
                 grade.letter_grade or '',
                 grade.grade_point if grade.grade_point is not None else '',
+                csv_safe(grade.lecturer_comment),
             ])
         return response
 

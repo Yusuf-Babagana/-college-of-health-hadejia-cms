@@ -48,12 +48,12 @@ def notifications(request):
         if role == Role.HOD:
             department = department_of(user)
             if department:
-                from apps.results.selectors import get_submitted_grades_for_department
+                from apps.results.selectors import get_pending_score_sheets
 
                 add('registrations', 'Course registrations awaiting approval',
                     pending_registrations(department), 'courses:registration_approvals', 'bi-patch-check')
-                add('grade_review', 'Grades awaiting your review',
-                    get_submitted_grades_for_department(department).count(),
+                add('grade_review', 'Score sheets awaiting your review',
+                    len(get_pending_score_sheets(department)),
                     'results:grade_review_list', 'bi-clipboard-check')
         elif role == Role.ACADEMIC_AFFAIRS:
             add('registrations', 'Course registrations awaiting approval',
@@ -94,8 +94,9 @@ def notifications(request):
 
             add('registrations', 'Course registrations awaiting approval',
                 pending_registrations(None), 'courses:registration_approvals', 'bi-patch-check')
-            add('grade_review', 'Grades awaiting HOD review',
-                Grade.objects.filter(status=Grade.Status.SUBMITTED).count(),
+            add('grade_review', 'Score sheets awaiting HOD review',
+                Grade.objects.filter(status=Grade.Status.SUBMITTED)
+                .order_by().values('course_offering').distinct().count(),
                 'results:grade_review_list', 'bi-clipboard-check')
     except Exception:  # the bell must never take a page down
         items = []

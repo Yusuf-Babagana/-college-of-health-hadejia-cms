@@ -1,0 +1,109 @@
+{% extends 'dashboard_base.html' %}
+
+{% block title %}Examination Cards · {{ COLLEGE_SHORT_NAME }}{% endblock %}
+{% block breadcrumb_items %}<li class="breadcrumb-item active">Examination Cards</li>{% endblock %}
+
+{% block content %}
+<h4 class="mb-3">Examination Cards</h4>
+
+<div class="card shadow-sm mb-3">
+  <div class="card-body">
+    <form method="get" class="row g-2 align-items-end">
+      <div class="col-sm-6 col-lg-2">
+        <label class="form-label small mb-1" for="f-session">Session</label>
+        <select name="session" id="f-session" class="form-select" required>
+          <option value="">Choose…</option>
+          {% for s in sessions %}<option value="{{ s.pk }}" {% if s.pk|stringformat:'s' == filters.session %}selected{% endif %}>{{ s.name }}</option>{% endfor %}
+        </select>
+      </div>
+      <div class="col-sm-6 col-lg-2">
+        <label class="form-label small mb-1" for="f-semester">Semester</label>
+        <select name="semester" id="f-semester" class="form-select" required>
+          <option value="">Choose…</option>
+          {% for value, label in semester_choices %}<option value="{{ value }}" {% if value == filters.semester %}selected{% endif %}>{{ label }}</option>{% endfor %}
+        </select>
+      </div>
+      <div class="col-sm-6 col-lg-3">
+        <label class="form-label small mb-1" for="f-programme">Programme</label>
+        <select name="programme" id="f-programme" class="form-select" required>
+          <option value="">Choose…</option>
+          {% for p in programmes %}<option value="{{ p.pk }}" {% if p.pk|stringformat:'s' == filters.programme %}selected{% endif %}>{{ p.name }}</option>{% endfor %}
+        </select>
+      </div>
+      <div class="col-sm-6 col-lg-2">
+        <label class="form-label small mb-1" for="f-level">Level</label>
+        <select name="level" id="f-level" class="form-select" required>
+          <option value="">Choose…</option>
+          {% for value, label in level_choices %}<option value="{{ value }}" {% if value == filters.level %}selected{% endif %}>{{ label }}</option>{% endfor %}
+        </select>
+      </div>
+      <div class="col-sm-6 col-lg-2">
+        <label class="form-label small mb-1" for="f-department">Department</label>
+        <select name="department" id="f-department" class="form-select">
+          <option value="">Any</option>
+          {% for d in departments %}<option value="{{ d.pk }}" {% if d.pk|stringformat:'s' == filters.department %}selected{% endif %}>{{ d.code }}</option>{% endfor %}
+        </select>
+      </div>
+      <div class="col-lg-1 d-grid"><button class="btn btn-outline-primary" type="submit" aria-label="Find students"><i class="bi bi-search"></i></button></div>
+    </form>
+  </div>
+</div>
+
+{% if roster is None %}
+  <div class="alert alert-info">Choose a session, semester, programme and level to list the students.</div>
+{% else %}
+<form method="post" action="{% url 'courses:exam_cards_print' %}" target="_blank">
+  {% csrf_token %}
+  {% for key, value in filters.items %}<input type="hidden" name="{{ key }}" value="{{ value }}">{% endfor %}
+  <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-2">
+    <div>
+      <span class="badge bg-success">{{ eligible_count }} eligible</span>
+      <span class="text-muted small">of {{ roster|length }} active student{{ roster|length|pluralize }}</span>
+    </div>
+    <div class="d-flex flex-wrap gap-2">
+      {% for number, first, last in batches %}
+      <button type="submit" class="btn btn-primary" name="batch" value="{{ number }}">
+        <i class="bi bi-printer me-1"></i>{% if batches|length == 1 %}Generate &amp; Print Selected Cards{% else %}Print {{ first }}–{{ last }}{% endif %}
+      </button>
+      {% empty %}
+      <button type="button" class="btn btn-primary" disabled><i class="bi bi-printer me-1"></i>Generate &amp; Print Selected Cards</button>
+      {% endfor %}
+    </div>
+  </div>
+  {% if batches|length > 1 %}<p class="small text-muted">Large classes print in batches of {{ batch_size }}. Ranges count the ticked students in the order listed.</p>{% endif %}
+  <div class="card shadow-sm">
+    <div class="table-responsive">
+      <table class="table table-hover align-middle mb-0">
+        <thead class="table-light">
+          <tr>
+            <th><input type="checkbox" class="form-check-input" checked aria-label="Select all"
+                       onclick="document.querySelectorAll('.card-pick').forEach(cb => cb.checked = this.checked)"></th>
+            <th>Matric Number</th><th>Name</th><th>Department</th><th>Courses</th><th>Eligibility</th><th class="text-end"></th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for row in roster %}
+          <tr>
+            <td>{% if row.eligible %}<input type="checkbox" class="form-check-input card-pick" name="students" value="{{ row.student.pk }}" checked>{% endif %}</td>
+            <td><span class="badge badge-teal">{{ row.student.matric_number }}</span></td>
+            <td>{{ row.student.user.get_full_name }}</td>
+            <td class="small">{{ row.student.department.code }}</td>
+            <td>{{ row.registrations|length }}</td>
+            <td>{% if row.eligible %}<span class="badge bg-success">Eligible</span>{% else %}<span class="badge bg-warning text-dark">{{ row.reason }}</span>{% endif %}</td>
+            <td class="text-end">
+              {% if row.eligible %}
+              <a class="btn btn-sm btn-outline-secondary" target="_blank"
+                 href="{% url 'courses:exam_card_preview' row.student.pk %}?session={{ filters.session }}&semester={{ filters.semester }}&programme={{ filters.programme }}&level={{ filters.level }}&department={{ filters.department }}">Preview</a>
+              {% endif %}
+            </td>
+          </tr>
+          {% empty %}
+          <tr><td colspan="7" class="text-center text-muted py-4">No active students in this programme and level.</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+</form>
+{% endif %}
+{% endblock %}

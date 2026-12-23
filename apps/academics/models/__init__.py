@@ -2,4 +2,6 @@ from .level_state import LevelSemesterState
 from .semester import Semester
 from .session import AcademicSession
 
-__all__ = ['AcademicSession', 'LevelSemesterState', 'Semester']
+from .calendar_activity import CalendarActivity
+
+__all__ = ['CalendarActivity', 'AcademicSession', 'LevelSemesterState', 'Semester']

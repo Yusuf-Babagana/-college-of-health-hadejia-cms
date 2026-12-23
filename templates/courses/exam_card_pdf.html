@@ -2,7 +2,7 @@
 <html>
 <head>
   <meta charset="utf-8">
-  <title>Examination Card - {{ student.matric_number }}</title>
+  <title>Examination Cards</title>
   <style>
     @page { size: a4 portrait; margin: 1.4cm 1.6cm 1.4cm 1.6cm; }
     body { font-family: Helvetica, Arial, sans-serif; font-size: 10pt; color: #1f2937; }
@@ -41,99 +41,11 @@
 </head>
 <body>
 
-  <!-- Letterhead -->
-  <table width="100%">
-    <tr>
-      <td width="86">{% if logo %}<img src="{{ logo }}" width="76" height="76">{% endif %}</td>
-      <td valign="middle">
-        <div class="brand-name">{{ college_name }}</div>
-        <div class="brand-sub">Jigawa State &nbsp;|&nbsp; Office of the Registrar</div>
-      </td>
-    </tr>
-  </table>
-  <div class="rule" style="margin-top: 6px; margin-bottom: 10px;"></div>
-
-  <table width="100%" class="titlebar">
-    <tr>
-      <td><span class="title">EXAMINATION CARD</span></td>
-      <td class="title-meta">
-        {% if semester %}<b>{{ semester }}</b><br/>{% endif %}
-        Printed: <b>{% now "j F Y" %}</b>
-      </td>
-    </tr>
-  </table>
-  <div style="font-size: 9pt; line-height: 9pt;">&nbsp;</div>
-
-  <!-- Student bio-data with passport photograph -->
-  <table width="100%">
-    <tr>
-      <td>
-        <table width="100%" class="box">
-          <tr><td class="box-head">STUDENT DETAILS</td></tr>
-          <tr><td class="box-body">
-            <table width="100%">
-              <tr><td class="k" width="24%">Name</td><td class="v" width="26%">{{ student.user.get_full_name|upper }}</td>
-                  <td class="k" width="22%">Matric No.</td><td class="v">{{ student.matric_number }}</td></tr>
-              <tr><td class="k">Department</td><td class="v">{{ student.department.name }}</td>
-                  <td class="k">Programme</td><td class="v">{{ student.programme.name|default:"-" }}</td></tr>
-              <tr><td class="k">Level</td><td class="v">{{ student.get_level_display }}</td>
-                  <td class="k">Semester</td><td class="v">{% if semester %}{{ semester.get_name_display }}, {{ semester.session.name }}{% else %}-{% endif %}</td></tr>
-              <tr><td class="k">Gender</td><td class="v">{{ student.get_gender_display|default:"-" }}</td>
-                  <td class="k">Date of birth</td><td class="v">{% if student.date_of_birth %}{{ student.date_of_birth|date:"j F Y" }}{% else %}-{% endif %}</td></tr>
-              <tr><td class="k">State of origin</td><td class="v">{{ student.state_of_origin|default:"-" }}</td>
-                  <td class="k">Phone</td><td class="v">{{ student.user.phone_number|default:"-" }}</td></tr>
-            </table>
-          </td></tr>
-        </table>
-      </td>
-      <td width="14">&nbsp;</td>
-      <td width="116">
-        <table class="photo-frame" width="112" height="138">
-          <tr><td align="center" valign="middle">
-            {% if photo %}<img src="{{ photo }}" width="108" height="134">{% else %}<div class="photo-empty">Affix passport<br/>photograph</div>{% endif %}
-          </td></tr>
-        </table>
-      </td>
-    </tr>
-  </table>
-  <div style="font-size: 9pt; line-height: 9pt;">&nbsp;</div>
-
-  <!-- Registered courses -->
-  <table class="courses">
-    <tr>
-      <th width="62">COURSE CODE</th>
-      <th>COURSE TITLE</th>
-      <th class="num" width="34">UNITS</th>
-      <th width="62">DATE</th>
-      <th width="118">INVIGILATOR'S SIGNATURE</th>
-    </tr>
-    {% for reg in registrations %}
-    <tr>
-      <td><b>{{ reg.course_offering.course.code }}</b></td>
-      <td>{{ reg.course_offering.course.title }}</td>
-      <td class="num">{{ reg.course_offering.course.credit_units }}</td>
-      <td class="sigcell">&nbsp;</td>
-      <td class="sigcell">&nbsp;</td>
-    </tr>
-    {% empty %}
-    <tr><td colspan="5">No courses registered for this semester.</td></tr>
-    {% endfor %}
-    <tr class="total-row">
-      <td colspan="2">TOTAL CREDIT UNITS</td>
-      <td class="num">{{ total_units }}</td>
-      <td colspan="2">&nbsp;</td>
-    </tr>
-  </table>
-
-  <div style="font-size: 26pt; line-height: 26pt;">&nbsp;</div>
-  <table width="100%">
-    <tr><td width="40%"><div class="sig">Student's Signature</div></td><td width="20%">&nbsp;</td>
-        <td width="40%"><div class="sig">Exam Officer's Signature / Stamp</div></td></tr>
-  </table>
-
-  <div style="font-size: 9pt; line-height: 9pt;">&nbsp;</div>
-  <div class="foot">
-    Generated {% now "j F Y, g:i A" %} &nbsp;|&nbsp; Present this card at every examination. The invigilator signs against each course sat. Not valid without your photograph.
-  </div>
+  {% for card in cards %}
+    {% with student=card.student semester=card.semester registrations=card.registrations total_units=card.total_units photo=card.photo %}
+      {% include 'courses/_exam_card_page.html' %}
+    {% endwith %}
+    {% if not forloop.last %}<pdf:nextpage />{% endif %}
+  {% endfor %}
 </body>
 </html>

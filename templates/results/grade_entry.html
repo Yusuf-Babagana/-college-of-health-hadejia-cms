@@ -10,6 +10,15 @@
 <h4 class="mb-1">{{ offering.course.code }} - {{ offering.course.title }}</h4>
 <p class="text-muted small mb-4">{{ offering.semester }}</p>
 
+{% if rejection %}
+<div class="alert alert-danger">
+  <i class="bi bi-arrow-return-left me-1"></i>
+  <strong>Score sheet returned for correction</strong> by {{ rejection.reviewed_by.get_full_name|default:"the HOD" }}
+  on {{ rejection.created_at|date:"j M Y, H:i" }}.<br>
+  Reason: {{ rejection.reason }}
+</div>
+{% endif %}
+
 {% if formset.forms %}
 <form method="post">
   {% csrf_token %}
@@ -23,6 +32,7 @@
             <th>Name</th>
             <th style="width:110px;">CA1 (/20)</th>
             <th style="width:110px;">CA2 (/20)</th>
+            <th style="min-width:180px;">Comment (optional)</th>
             <th style="width:130px;">Exam (/60)</th>
             <th>Total</th>
           </tr>
@@ -47,6 +57,10 @@
             <td>
               {{ form.ca2_score }}
               {% for error in form.ca2_score.errors %}<div class="text-danger small">{{ error }}</div>{% endfor %}
+            </td>
+            <td>
+              {{ form.lecturer_comment }}
+              {% for error in form.lecturer_comment.errors %}<div class="text-danger small">{{ error }}</div>{% endfor %}
             </td>
             <td>
               {{ form.exam_score }}
@@ -89,6 +103,7 @@
           <th>Name</th>
           <th>CA1</th>
           <th>CA2</th>
+          <th>Comment</th>
           <th>Exam</th>
           <th>Total</th>
           <th>Status</th>
@@ -102,6 +117,7 @@
           <td>{{ grade.student.user.get_full_name }}</td>
           <td>{{ grade.ca1_score }}</td>
           <td>{{ grade.ca2_score }}</td>
+          <td class="small">{{ grade.lecturer_comment|default:'—' }}</td>
           <td>{{ grade.exam_score }}</td>
           <td>{{ grade.total_score }}</td>
           <td>

@@ -294,6 +294,32 @@ def get_registration_approval_queue(department=None, *, semester=None):
     return rows
 
 
+APPROVAL_FILTER_KEYS = ('q', 'programme', 'student_department', 'level', 'session', 'semester_name', 'status')
+
+
+def filter_approval_rows(rows, filters):
+    """Narrow the approval queue. Works on whole rows, never on the
+    registrations inside one, so course and unit totals stay complete.
+    Unknown or blank filter values are ignored.
+    """
+    words = filters.get('q', '').lower().split()
+
+    def matches(row):
+        student, semester = row['student'], row['semester']
+        haystack = f'{student.matric_number} {student.user.get_full_name()}'.lower()
+        return (
+            all(word in haystack for word in words)
+            and filters.get('programme') in ('', None, str(student.programme_id))
+            and filters.get('student_department') in ('', None, str(student.department_id))
+            and filters.get('level') in ('', None, str(student.level))
+            and filters.get('session') in ('', None, str(semester.session_id))
+            and filters.get('semester_name') in ('', None, semester.name)
+            and filters.get('status') in ('', None, 'approved' if row['is_approved'] else 'pending')
+        )
+
+    return [row for row in rows if matches(row)]
+
+
 def get_class_list_for_offering(course_offering):
     """Every actively-registered student for one course offering - the
     lecturer's "class list".
@@ -444,7 +470,8 @@ def get_registrations_for_department(department=None, *, semester=None, status=N
     across every department.
     """
     qs = CourseRegistration.objects.select_related(
-        'student', 'student__user', 'course_offering', 'course_offering__course',
+        'student', 'student__user', 'student__programme', 'student__department',
+        'course_offering', 'course_offering__course',
         'course_offering__semester', 'course_offering__semester__session',
     )
     if department:
@@ -496,3 +523,109 @@ def get_cross_programme_registration_conflicts(*, department=None):
 
     conflicts.sort(key=lambda entry: entry['student'].matric_number)
     return conflicts
+
+
+def get_exam_card_roster(*, session, semester_name, programme, level, department=None):
+    """Every active student of one programme and level, with whether each may
+    be issued an examination card for that session and semester, and if not,
+    why. Same rules the card has always had: the course registration is
+    HOD-approved and the examination fee is fully paid.
+
+    Students are matched on their own programme and *current* level. Each
+    student appears once, however many semester rows their courses span.
+    """
+    from apps.finance.selectors import get_exam_card_clearance
+    from apps.students.models import Student
+
+    students = Student.objects.filter(
+        programme=programme, level=level, status=Student.Status.ACTIVE,
+    ).select_related('user', 'department', 'programme').order_by('matric_number')
+    if department:
+        students = students.filter(department=department)
+    students = list(students)
+
+    registrations = {}
+    for reg in CourseRegistration.objects.filter(
+        student__in=students, status=CourseRegistration.Status.REGISTERED,
+        course_offering__semester__session=session, course_offering__semester__name=semester_name,
+    ).select_related(
+        'course_offering', 'course_offering__course',
+        'course_offering__semester', 'course_offering__semester__session',
+    ).order_by('course_offering__course__code'):
+        registrations.setdefault(reg.student_id, []).append(reg)
+
+    approved = set(
+        RegistrationApproval.objects.filter(
+            student__in=students, status=RegistrationApproval.Status.APPROVED,
+            semester__session=session, semester__name=semester_name,
+        ).values_list('student_id', 'semester_id')
+    )
+
+    rows = []
+    for student in students:
+        regs = registrations.get(student.pk, [])
+        reason = ''
+        if not regs:
+            reason = 'No course registration'
+        elif any((student.pk, r.course_offering.semester_id) not in approved for r in regs):
+            reason = 'Registration not yet approved'
+        else:
+            clearance = get_exam_card_clearance(student, session)
+            if not clearance['unlocked']:
+                reason = 'Examination fee not fully paid' if clearance['invoices'] else 'Examination fee not yet billed'
+        rows.append({
+            'student': student,
+            'registrations': regs,
+            'semester': regs[0].course_offering.semester if regs else None,
+            'total_units': sum(r.course_offering.course.credit_units for r in regs),
+            'eligible': not reason,
+            'reason': reason,
+        })
+    return rows
+
+
+def get_class_group(course_offering):
+    """The offerings that are really one class for this lecturer: a shared
+    course (General Studies, or a department-wide one) has an offering in
+    each programme's semester, all for the same session and semester name.
+    """
+    if not course_offering.lecturer_id:
+        return [course_offering]
+    return list(
+        CourseOffering.objects.filter(
+            course_id=course_offering.course_id, lecturer_id=course_offering.lecturer_id,
+            semester__session_id=course_offering.semester.session_id,
+            semester__name=course_offering.semester.name,
+        ).select_related('course', 'semester', 'semester__session')
+    ) or [course_offering]
+
+
+def get_class_list_for_offerings(offerings):
+    """Registrations across a class group, one per student, by matric number."""
+    registrations = CourseRegistration.objects.filter(
+        course_offering__in=offerings, status=CourseRegistration.Status.REGISTERED,
+    ).select_related(
+        'student', 'student__user', 'student__programme', 'student__department',
+    ).order_by('student__matric_number', 'created_at')
+    unique = {}
+    for registration in registrations:
+        unique.setdefault(registration.student_id, registration)
+    return list(unique.values())
+
+
+def get_lecturer_class_groups(lecturer, *, semesters=None):
+    """A lecturer's allocated courses as classes: one entry per course,
+    session and semester name, however many offerings make it up."""
+    offerings = CourseOffering.objects.filter(lecturer=lecturer).select_related(
+        'course', 'course__department', 'semester', 'semester__session',
+    ).order_by('-semester__session__name', 'course__code', 'semester__name')
+    if semesters is not None:
+        offerings = offerings.filter(semester__in=semesters)
+
+    groups = {}
+    for offering in offerings:
+        key = (offering.course_id, offering.semester.session_id, offering.semester.name)
+        groups.setdefault(key, {'offering': offering, 'offerings': []})['offerings'].append(offering)
+    for group in groups.values():
+        group['student_count'] = len(get_class_list_for_offerings(group['offerings']))
+    return list(groups.values())

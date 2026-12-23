@@ -9,12 +9,17 @@ from django.contrib.auth.views import (
     PasswordResetView,
 )
 from django.core.exceptions import ValidationError
-from django.shortcuts import redirect, render
-from django.urls import reverse_lazy
+from django.db import transaction
+from django.db.models import Q
+from django.shortcuts import get_object_or_404, redirect, render
+from django.urls import reverse, reverse_lazy
+from django.utils.http import urlencode
 from django.views.generic import FormView, ListView, UpdateView, View
 
+from apps.core import audit
 from apps.core.constants import Role
 from apps.core.mixins import PaginatedListMixin, RoleRequiredMixin
+from apps.core.models import AuditLog
 
 from . import selectors, services
 from .forms import (
@@ -188,3 +193,60 @@ class UserToggleActiveView(UserManagementRoleMixin, View):
         except ValidationError as exc:
             messages.error(request, exc.message)
         return redirect('accounts:user_list')
+
+
+class StudentPasswordResetListView(UserManagementRoleMixin, PaginatedListMixin, ListView):
+    """ICT: find a student by name or matric number and reset their password."""
+    template_name = 'accounts/student_password_reset.html'
+    context_object_name = 'students'
+
+    def get_queryset(self):
+        from apps.students.models import Student
+        from apps.students.selectors import get_student_list
+
+        query = self.request.GET.get('q', '').strip()
+        if not query:
+            return Student.objects.none()
+        students = get_student_list(search=query)
+        # "First Last": every word has to match one of the name fields.
+        words = query.split()
+        if len(words) > 1:
+            by_words = get_student_list()
+            for word in words:
+                by_words = by_words.filter(Q(user__first_name__icontains=word) | Q(user__last_name__icontains=word))
+            students = students | by_words
+        return students.order_by('matric_number')
+
+    def get_context_data(self, **kwargs):
+        context = super().get_context_data(**kwargs)
+        context['search_query'] = self.request.GET.get('q', '').strip()
+        context['recent_resets'] = AuditLog.objects.filter(
+            action=AuditLog.Action.PASSWORD_RESET,
+        ).select_related('actor')[:10]
+        return context
+
+
+class ResetStudentPasswordView(UserManagementRoleMixin, View):
+    def post(self, request, pk):
+        from apps.students.models import Student
+
+        student = get_object_or_404(Student.objects.select_related('user'), pk=pk)
+        try:
+            with transaction.atomic():
+                password = services.reset_student_password(student.user)
+                audit.record(
+                    request, AuditLog.Action.PASSWORD_RESET, student.user,
+                    f'Reset password for {student.matric_number} ({student.user.get_full_name()})',
+                )
+        except ValidationError as exc:
+            messages.error(request, exc.message)
+        else:
+            messages.success(
+                request,
+                f'Password reset for {student.matric_number}. Username: {student.user.username} — '
+                f'Temporary password: {password} (shown once - share it securely; '
+                'they must change it on next login).',
+            )
+        return redirect(
+            f"{reverse('accounts:student_password_reset')}?{urlencode({'q': student.matric_number})}"
+        )

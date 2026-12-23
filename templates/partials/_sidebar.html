@@ -17,9 +17,14 @@
     <a class="nav-link {% if request.resolver_match.url_name == 'calendar' %}active{% endif %}" href="{% url 'academics:calendar' %}">
       <i class="bi bi-calendar-event me-2"></i> Academic Calendar
     </a>
-    {% if user.role == 'student' or user.role == 'lecturer' or user.role == 'hod' %}
+    {% if user.role == 'lecturer' or user.role == 'hod' %}
+    <a class="nav-link {% if request.resolver_match.app_name == 'attendance' %}active{% endif %}" href="{% url 'attendance:class_list' %}">
+      <i class="bi bi-check2-square me-2"></i> Attendance
+    </a>
+    {% endif %}
+    {% if user.role == 'student' or user.role == 'lecturer' or user.role == 'hod' or user.is_super_admin %}
     <a class="nav-link {% if request.resolver_match.app_name == 'documents' %}active{% endif %}" href="{% url 'documents:library' %}">
-      <i class="bi bi-file-earmark-pdf me-2"></i> Documents
+      <i class="bi bi-book me-2"></i> E-Books
     </a>
     {% endif %}
     {% if user.role == 'academic_affairs' or user.role == 'hod' %}
@@ -39,7 +44,15 @@
       {% if nav_counts.grade_review %}<span class="badge rounded-pill bg-danger align-self-center">{{ nav_counts.grade_review }}</span>{% endif %}
     </a>
     {% endif %}
+    {% if user.role == 'ict_admin' %}
+    <a class="nav-link {% if request.resolver_match.url_name == 'student_password_reset' %}active{% endif %}" href="{% url 'accounts:student_password_reset' %}">
+      <i class="bi bi-key me-2"></i> Reset Student Password
+    </a>
+    {% endif %}
     {% if user.role == 'exam_officer' %}
+    <a class="nav-link {% if request.resolver_match.url_name == 'exam_cards' %}active{% endif %}" href="{% url 'courses:exam_cards' %}">
+      <i class="bi bi-card-checklist me-2"></i> Examination Cards
+    </a>
     <a class="nav-link d-flex justify-content-between" href="{% url 'results:grade_collation_list' %}">
       <span><i class="bi bi-collection me-2"></i> Grade Collation</span>
       {% if nav_counts.collation %}<span class="badge rounded-pill bg-danger align-self-center">{{ nav_counts.collation }}</span>{% endif %}

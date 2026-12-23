@@ -7,7 +7,7 @@ from apps.core.constants import Level
 
 from . import selectors
 from .forms import ProgrammeSessionFieldsMixin
-from .models import AcademicSession, LevelSemesterState, Semester
+from .models import AcademicSession, CalendarActivity, LevelSemesterState, Semester
 
 
 @admin.register(AcademicSession)
@@ -134,3 +134,13 @@ class LevelSemesterStateAdmin(admin.ModelAdmin):
     autocomplete_fields = ('semester',)
     ordering = ('level', 'programme__name')
     readonly_fields = ('id', 'created_at', 'updated_at')
+
+
+@admin.register(CalendarActivity)
+class CalendarActivityAdmin(admin.ModelAdmin):
+    list_display = ('title', 'session', 'semester_name', 'programme', 'department', 'level', 'start_date', 'end_date')
+    list_filter = ('session', 'level', 'programme')
+    search_fields = ('title',)
+
+    def get_queryset(self, request):
+        return super().get_queryset(request).select_related('session', 'programme', 'department')

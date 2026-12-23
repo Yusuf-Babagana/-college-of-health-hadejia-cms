@@ -10,13 +10,39 @@
 <div class="d-flex justify-content-between align-items-center mb-1">
   <h4 class="mb-0">{{ offering.course.code }} - {{ offering.course.title }}</h4>
   <div class="d-flex align-items-center gap-2">
-    <span class="badge badge-teal">{{ registrations|length }} Student{{ registrations|length|pluralize }}</span>
-    <a href="{% url 'results:class_list_export' offering.pk %}" class="btn btn-sm btn-outline-primary">
+    <span class="badge badge-teal">{{ total_count }} Student{{ total_count|pluralize }}</span>
+    <a href="{% url 'attendance:mark' offering.pk %}" class="btn btn-sm btn-outline-secondary"><i class="bi bi-check2-square me-1"></i> Attendance</a>
+    <a href="{% url 'results:class_list_export' offering.pk %}?{{ request.GET.urlencode }}" class="btn btn-sm btn-outline-primary">
       <i class="bi bi-download me-1"></i> Export CSV
     </a>
   </div>
 </div>
-<p class="text-muted small mb-4">{{ offering.semester }}</p>
+<p class="text-muted small mb-3">{{ offering.semester.get_name_display }}, {{ offering.semester.session.name }}
+  {% if offering.course.department.is_general_studies %}· General Studies: all programmes and departments together{% endif %}</p>
+
+<div class="card shadow-sm mb-3">
+  <div class="card-body">
+    <form method="get" class="row g-2">
+      <div class="col-md-4"><input type="search" name="q" value="{{ filters.q }}" class="form-control" placeholder="Name or matric number" aria-label="Search"></div>
+      <div class="col-sm-4 col-md-2">
+        <select name="programme" class="form-select" aria-label="Programme"><option value="">All programmes</option>
+          {% for value, label in programme_options %}<option value="{{ value }}" {% if value == filters.programme %}selected{% endif %}>{{ label }}</option>{% endfor %}
+        </select>
+      </div>
+      <div class="col-sm-4 col-md-2">
+        <select name="department" class="form-select" aria-label="Department"><option value="">All departments</option>
+          {% for value, label in department_options %}<option value="{{ value }}" {% if value == filters.department %}selected{% endif %}>{{ label }}</option>{% endfor %}
+        </select>
+      </div>
+      <div class="col-sm-4 col-md-2">
+        <select name="level" class="form-select" aria-label="Level"><option value="">All levels</option>
+          {% for value, label in level_options %}<option value="{{ value }}" {% if value == filters.level %}selected{% endif %}>{{ label }}</option>{% endfor %}
+        </select>
+      </div>
+      <div class="col-md-2 d-grid"><button type="submit" class="btn btn-outline-primary"><i class="bi bi-search me-1"></i> Filter</button></div>
+    </form>
+  </div>
+</div>
 
 <div class="card shadow-sm">
   <div class="table-responsive">
@@ -26,6 +52,8 @@
           <th>#</th>
           <th>Matric Number</th>
           <th>Name</th>
+          <th>Programme</th>
+          <th>Department</th>
           <th>Level</th>
           <th>Email</th>
           <th>Phone</th>
@@ -37,12 +65,14 @@
           <td>{{ forloop.counter }}</td>
           <td><span class="badge badge-teal">{{ reg.student.matric_number }}</span></td>
           <td>{{ reg.student.user.get_full_name }}</td>
+          <td class="small">{{ reg.student.programme.name|default:"—" }}</td>
+          <td class="small">{{ reg.student.department.name }}</td>
           <td>{{ reg.student.get_level_display }}</td>
           <td>{{ reg.student.user.email }}</td>
           <td>{{ reg.student.user.phone_number|default:'—' }}</td>
         </tr>
         {% empty %}
-        <tr><td colspan="6" class="text-center text-muted py-4">No students are registered for this course yet.</td></tr>
+        <tr><td colspan="8" class="text-center text-muted py-4">{% if total_count %}No student matches those filters.{% else %}No students are registered for this course yet.{% endif %}</td></tr>
         {% endfor %}
       </tbody>
     </table>
