@@ -588,15 +588,25 @@ def get_class_group(course_offering):
     """The offerings that are really one class for this lecturer: a shared
     course (General Studies, or a department-wide one) has an offering in
     each programme's semester, all for the same session and semester name.
+
+    Allocating a lecturer sets only one of those offerings, so a shared
+    course also takes in the ones nobody is allocated to - but only while
+    this lecturer is the sole one on the class, so that separately
+    allocated sections are never mixed.
     """
     if not course_offering.lecturer_id:
         return [course_offering]
+    same_class = CourseOffering.objects.filter(
+        course_id=course_offering.course_id,
+        semester__session_id=course_offering.semester.session_id,
+        semester__name=course_offering.semester.name,
+    )
+    mine = Q(lecturer_id=course_offering.lecturer_id)
+    others = same_class.filter(lecturer__isnull=False).exclude(lecturer_id=course_offering.lecturer_id)
+    if not course_offering.course.programme_id and not others.exists():
+        mine |= Q(lecturer__isnull=True)
     return list(
-        CourseOffering.objects.filter(
-            course_id=course_offering.course_id, lecturer_id=course_offering.lecturer_id,
-            semester__session_id=course_offering.semester.session_id,
-            semester__name=course_offering.semester.name,
-        ).select_related('course', 'semester', 'semester__session')
+        same_class.filter(mine).select_related('course', 'semester', 'semester__session')
     ) or [course_offering]
 
 
@@ -627,5 +637,25 @@ def get_lecturer_class_groups(lecturer, *, semesters=None):
         key = (offering.course_id, offering.semester.session_id, offering.semester.name)
         groups.setdefault(key, {'offering': offering, 'offerings': []})['offerings'].append(offering)
     for group in groups.values():
+        group['offerings'] = get_class_group(group['offering'])
         group['student_count'] = len(get_class_list_for_offerings(group['offerings']))
     return list(groups.values())
+
+
+def get_lecturer_classes(lecturer, *, semesters=None):
+    """One offering per class the lecturer teaches, carrying the whole
+    class's figures: class_count, class_capacity and class_semesters."""
+    classes = []
+    for group in get_lecturer_class_groups(lecturer, semesters=semesters):
+        offering = group['offering']
+        offering.class_count = group['student_count']
+        offering.class_capacity = sum(o.capacity for o in group['offerings'])
+        offering.class_semesters = sorted((o.semester for o in group['offerings']), key=str)
+        classes.append(offering)
+    return classes
+
+
+def get_lecturer_offering_ids(lecturer):
+    """Every offering the lecturer is responsible for, including a shared
+    class's unallocated offerings (see get_class_group)."""
+    return [o.pk for group in get_lecturer_class_groups(lecturer) for o in group['offerings']]

@@ -17,6 +17,11 @@
     <a class="nav-link {% if request.resolver_match.url_name == 'calendar' %}active{% endif %}" href="{% url 'academics:calendar' %}">
       <i class="bi bi-calendar-event me-2"></i> Academic Calendar
     </a>
+    {% if user.role == 'student' %}
+    <a class="nav-link {% if request.resolver_match.url_name == 'my_invoices' or request.resolver_match.url_name == 'initiate_payment' %}active{% endif %}" href="{% url 'finance:my_invoices' %}">
+      <i class="bi bi-receipt me-2"></i> Fees &amp; Receipts
+    </a>
+    {% endif %}
     {% if user.role == 'lecturer' or user.role == 'hod' %}
     <a class="nav-link {% if request.resolver_match.app_name == 'attendance' %}active{% endif %}" href="{% url 'attendance:class_list' %}">
       <i class="bi bi-check2-square me-2"></i> Attendance

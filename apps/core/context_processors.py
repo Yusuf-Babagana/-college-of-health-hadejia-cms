@@ -68,13 +68,14 @@ def notifications(request):
                 Grade.objects.filter(status=Grade.Status.APPROVED).count(),
                 'results:approved_grade_list', 'bi-broadcast')
         elif role == Role.LECTURER:
+            from apps.courses.selectors import get_lecturer_offering_ids
             from apps.results.models import Grade
 
             profile = getattr(user, 'lecturer_profile', None)
             if profile:
                 add('grade_returned', 'Grades returned for correction',
                     Grade.objects.filter(
-                        course_offering__lecturer=profile, status=Grade.Status.REJECTED,
+                        course_offering__in=get_lecturer_offering_ids(profile), status=Grade.Status.REJECTED,
                     ).count(), 'results:lecturer_offerings', 'bi-arrow-return-left')
         elif role == Role.BURSAR:
             from apps.finance.models import Payment

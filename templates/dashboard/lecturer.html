@@ -55,7 +55,7 @@
             <td><span class="badge badge-teal">{{ offering.course.code }}</span></td>
             <td>{{ offering.course.title }}{% if offering.course.department.is_general_studies %} <span class="badge bg-info text-dark">General Studies</span>{% endif %}</td>
             <td>{{ offering.course.credit_units }}</td>
-            <td>{{ offering.registered_count }}/{{ offering.capacity }}</td>
+            <td>{{ offering.class_count }}/{{ offering.class_capacity }}</td>
             <td class="text-end">
               <a href="{% url 'results:class_list' offering.pk %}" class="btn btn-sm btn-outline-secondary">
                 <i class="bi bi-people"></i> Class List
