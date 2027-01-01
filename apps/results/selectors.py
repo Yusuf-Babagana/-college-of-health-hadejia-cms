@@ -52,6 +52,11 @@ def get_grades_for_offering(course_offering):
     return Grade.objects.filter(course_offering=course_offering).select_related('student', 'student__user')
 
 
+def get_grades_for_offerings(course_offerings):
+    """The lecturer's score sheet: a shared class spans several offerings."""
+    return Grade.objects.filter(course_offering__in=course_offerings).select_related('student', 'student__user')
+
+
 def get_submitted_grades_for_department(department=None, *, semester=None):
     """Passing department=None (Super Admin oversight) returns submitted
     grades across every department.

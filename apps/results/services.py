@@ -16,26 +16,28 @@ def sync_grades_for_offering(course_offering):
     for the lecturer to fill in. Safe to call repeatedly - only creates
     rows that don't already exist.
     """
-    from apps.courses.models import CourseRegistration
+    from apps.courses.selectors import get_class_group, get_class_list_for_offerings
 
+    group = get_class_group(course_offering)
     existing_ids = set(
-        Grade.objects.filter(course_offering=course_offering).values_list('student_id', flat=True)
+        Grade.objects.filter(course_offering__in=group).values_list('student_id', flat=True)
     )
-    registered = CourseRegistration.objects.filter(
-        course_offering=course_offering, status=CourseRegistration.Status.REGISTERED,
-    ).exclude(student_id__in=existing_ids)
-
+    # Each grade stays on the offering the student actually registered on.
     Grade.objects.bulk_create([
-        Grade(course_offering=course_offering, student=reg.student) for reg in registered
+        Grade(course_offering_id=reg.course_offering_id, student=reg.student)
+        for reg in get_class_list_for_offerings(group) if reg.student_id not in existing_ids
     ])
 
 
 def submit_grades(course_offering):
     """Lecturer submits every editable (draft/rejected) grade for this
-    offering at once - locking them for HOD review.
+    class at once - locking them for HOD review.
     """
+    from apps.courses.selectors import get_class_group
+
     grades = Grade.objects.filter(
-        course_offering=course_offering, status__in=[Grade.Status.DRAFT, Grade.Status.REJECTED],
+        course_offering__in=get_class_group(course_offering),
+        status__in=[Grade.Status.DRAFT, Grade.Status.REJECTED],
     )
     return grades.update(status=Grade.Status.SUBMITTED, submitted_at=timezone.now())
 

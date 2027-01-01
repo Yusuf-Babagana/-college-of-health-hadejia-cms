@@ -85,9 +85,8 @@ class LecturerDashboardView(RoleRequiredMixin, TemplateView):
     allowed_roles = (Role.LECTURER,)
 
     def get_context_data(self, **kwargs):
-        from django.db.models import Sum
-
         from apps.academics.selectors import get_current_semesters, get_semester_countdown
+        from apps.courses.selectors import get_lecturer_classes, get_lecturer_offering_ids
         from apps.results.models import Grade
 
         context = super().get_context_data(**kwargs)
@@ -99,18 +98,17 @@ class LecturerDashboardView(RoleRequiredMixin, TemplateView):
         context['countdown'] = get_semester_countdown(current_semesters)
 
         if lecturer_profile:
-            offerings = lecturer_profile.course_offerings.filter(
-                semester__in=current_semesters,
-            ).select_related(
-                'course', 'course__department', 'semester', 'semester__session',
-            ).order_by('course__code')
+            offerings = sorted(
+                get_lecturer_classes(lecturer_profile, semesters=current_semesters),
+                key=lambda o: o.course.code,
+            )
 
             context['assigned_offerings'] = offerings
-            context['total_courses'] = offerings.count()
-            context['total_students'] = sum(o.registered_count for o in offerings)
-            context['total_units'] = offerings.aggregate(total=Sum('course__credit_units'))['total'] or 0
+            context['total_courses'] = len(offerings)
+            context['total_students'] = sum(o.class_count for o in offerings)
+            context['total_units'] = sum(o.course.credit_units for o in offerings)
             context['pending_grade_entries'] = Grade.objects.filter(
-                course_offering__lecturer=lecturer_profile,
+                course_offering__in=get_lecturer_offering_ids(lecturer_profile),
                 status__in=[Grade.Status.DRAFT, Grade.Status.REJECTED],
             ).count()
 

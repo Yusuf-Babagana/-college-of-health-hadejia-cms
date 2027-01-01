@@ -9,6 +9,7 @@ from apps.core.constants import Role
 from apps.core.mixins import PaginatedListMixin, RoleRequiredMixin
 from apps.core.utils.helpers import csv_safe
 from apps.courses.models import CourseOffering
+from apps.courses.selectors import get_class_group, get_class_list_for_offerings, get_lecturer_classes
 
 from . import selectors, services
 from .forms import GradeBandForm, GradeEntryFormSet
@@ -104,7 +105,7 @@ class LecturerOfferingListView(LecturerResultsRoleMixin, ListView):
         semester = None if semester_param in (None, '', 'all') else semester_param
         self.current_semester_filter = semester_param or 'all'
 
-        return selectors.get_offerings_for_lecturer(lecturer_profile, semester=semester)
+        return get_lecturer_classes(lecturer_profile, semesters=[semester] if semester else None)
 
     def get_context_data(self, **kwargs):
         from apps.academics.models import Semester
@@ -118,8 +119,6 @@ class LecturerOfferingListView(LecturerResultsRoleMixin, ListView):
 def _get_class(request, pk):
     """(offering, registrations) for one of this lecturer's classes. A shared
     course lists everyone registered across its programme semesters."""
-    from apps.courses.selectors import get_class_group, get_class_list_for_offerings
-
     lecturer_profile = getattr(request.user, 'lecturer_profile', None)
     offering = get_object_or_404(
         CourseOffering.objects.select_related('course', 'course__department', 'semester', 'semester__session'),
@@ -208,13 +207,13 @@ class GradeEntryView(LecturerResultsRoleMixin, View):
         return get_object_or_404(CourseOffering, pk=pk, lecturer=lecturer_profile, lecturer__isnull=False)
 
     def get_formset(self, offering, data=None):
-        editable_qs = selectors.get_grades_for_offering(offering).filter(
+        editable_qs = selectors.get_grades_for_offerings(get_class_group(offering)).filter(
             status__in=[Grade.Status.DRAFT, Grade.Status.REJECTED],
         ).order_by('student__matric_number')
         return GradeEntryFormSet(data, queryset=editable_qs, prefix='grades')
 
     def _locked_grades(self, offering):
-        return selectors.get_grades_for_offering(offering).exclude(
+        return selectors.get_grades_for_offerings(get_class_group(offering)).exclude(
             status__in=[Grade.Status.DRAFT, Grade.Status.REJECTED],
         ).order_by('student__matric_number')
 
@@ -227,7 +226,7 @@ class GradeEntryView(LecturerResultsRoleMixin, View):
     def _context(self, offering, formset):
         return {
             'offering': offering, 'formset': formset, 'locked_grades': self._locked_grades(offering),
-            'rejection': selectors.get_latest_rejection(offering),
+            'rejection': next(filter(None, map(selectors.get_latest_rejection, get_class_group(offering))), None),
         }
 
     def post(self, request, pk):
